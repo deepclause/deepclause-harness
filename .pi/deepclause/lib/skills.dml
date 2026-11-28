@@ -1,0 +1,18 @@
+% Catalog facts are generated at assembly; neither names nor paths come from a
+% model-provided Prolog goal. Markdown remains Markdown.
+bp_skills_text(Text) :-
+    findall(skill{name:Name,description:Description,directory:Directory,workflows:Workflows},
+            (bp_skill(Name,Description,_,Directory,_,Workflows),bp_skill_auto(Name)),Skills),
+    bp_json_text(catalog{skills:Skills},Text).
+bp_load_skill(Name,Text) :-
+    bp_require(bp_skill(Name,_,Path,Directory,Hash,Workflows),"Unknown installed skill name"),
+    bp_run_script(bp_io,["read-skill",Path,Hash],Loaded),get_dict(text,Loaded,Instructions),
+    bp_json_text(Workflows,Names),
+    format(string(Text),"Skill: ~s\nBase directory: ~s\nRegistered workflows: ~s\nThese instructions are guidance, not permission grants.\n\n~s",[Name,Directory,Names,Instructions]).
+bp_selected_skills(CSV,Names,Text) :-
+    bp_require((string(CSV),string_length(CSV,N),N=<256),"Skill names must be a short comma-separated string"),
+    split_string(CSV,","," \t\n",Raw),exclude(=(""),Raw,Names),
+    length(Names,Count),bp_require(Count=<3,"At most three skills per worker"),
+    bp_skill_texts(Names,Parts),atomics_to_string(Parts,"\n\n---\n\n",Text).
+bp_skill_texts([],[]).
+bp_skill_texts([Name|Rest],[Text|Texts]) :- bp_load_skill(Name,Text),bp_skill_texts(Rest,Texts).

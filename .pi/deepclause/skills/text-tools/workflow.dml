@@ -1,0 +1,9 @@
+% Explicit metadata for local assembly, not a runtime workflow/1 primitive.
+% The assembler copies executable predicates unchanged and emits Work entries.
+workflow(_{name:"Text statistics",goal:"wf_text_tools_statistics",description:"Count an existing UTF-8 file without modifying it.",inputs:[_{name:"File",type:"file"}],outputs:[_{name:"Report",type:"string"}]}).
+
+script_file(wf_text_tools_io,".pi/deepclause/skills/text-tools/statistics.py").
+script_file(wf_text_tools_helper,".pi/deepclause/scripts/harness_io.py").
+wf_text_tools_statistics(File,Report) :-
+    script_file(wf_text_tools_io,Path),bp_run_script_path(Path,[File],Value),bp_json_text(Value,Report).
+doc(wf_text_tools_statistics/2,"wf_text_tools_statistics(+File,-Report): bounded UTF-8 file statistics through argv-safe bash/Python; no model calls.").

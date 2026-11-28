@@ -1,0 +1,2 @@
+workflow(_{name:"Broadcast message",goal:"wf_broadcast_message_run",description:"Best-effort message to all live opted-in Work Agents. Each failure is reported independently; acceptance is not a reply and no automatic retries occur.",inputs:[_{name:"Message",type:"string"}],outputs:[_{name:"Report",type:"string"}]}).
+wf_broadcast_message_run(Message,Report) :- bp_broadcast_message(Message,Report).

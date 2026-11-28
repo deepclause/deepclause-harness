@@ -1,0 +1,2 @@
+workflow(_{name:"List receiving Agents",goal:"wf_receiving_agents_list",description:"List live Work Agents with incoming messages enabled. Busy Agents remain eligible; this snapshot does not reserve delivery or reopen saved Agents.",inputs:[],outputs:[_{name:"Agents",type:"string"}]}).
+wf_receiving_agents_list(Agents) :- bp_receiving_agents(Agents).

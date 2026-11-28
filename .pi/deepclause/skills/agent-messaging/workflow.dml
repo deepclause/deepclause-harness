@@ -1,0 +1,10 @@
+workflow(_{
+    name:"Send Agent message",
+    goal:"wf_agent_messaging_send",
+    description:"Send data to an exact Agent name or ID with incoming messages enabled. No default recipient or broadcast.",
+    inputs:[_{name:"Agent",type:"string"},_{name:"Message",type:"string"}],
+    outputs:[_{name:"Receipt",type:"string"}]
+}).
+
+wf_agent_messaging_send(Agent,Message,Receipt) :-
+    bp_send_message(Agent,Message,Receipt).

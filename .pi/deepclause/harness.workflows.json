@@ -1,0 +1,121 @@
+{
+  "v": 1,
+  "generatedBy": "deepclause-harness",
+  "harnessSha256": "81599bc71323972d5dad3d4ac1888dfd963ab5b539d8bdb492aebd9a938157fb",
+  "workflows": [
+    {
+      "name": "Send Agent message",
+      "source": {
+        "path": ".pi/deepclause/skills/agent-messaging/workflow.dml",
+        "sha256": "fc82291a583751a7c707053826c7556f6ca624a38b8756f1a872337eed3ef9c5"
+      },
+      "assets": [],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Broadcast message",
+      "source": {
+        "path": ".pi/deepclause/skills/broadcast-message/workflow.dml",
+        "sha256": "5c356c18955493c6b1afc5cf780ba77fd97d9f04e892e7389f0ab18a6e587075"
+      },
+      "assets": [],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "List receiving Agents",
+      "source": {
+        "path": ".pi/deepclause/skills/receiving-agents/workflow.dml",
+        "sha256": "97879593124b09620aa5f39528ae4bf18dbb8b28437408b41a5e0c3b2cd54eee"
+      },
+      "assets": [],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Text statistics",
+      "source": {
+        "path": ".pi/deepclause/skills/text-tools/workflow.dml",
+        "sha256": "b77436138fc5ce9ec9407990b95cff36fe53323f43b419cf88d223e56afc2708"
+      },
+      "assets": [
+        {
+          "path": ".pi/deepclause/skills/text-tools/statistics.py",
+          "sha256": "092c81c04e657bb25cd69fd061aae214187a9dd86f27c1bd800338da14867219"
+        },
+        {
+          "path": ".pi/deepclause/scripts/harness_io.py",
+          "sha256": "6f333ce66807168fed3437e8ccbaa871d2f9ee09c4f76e9ffdcb135d4fa20d77"
+        }
+      ],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Uppercase text",
+      "source": {
+        "path": ".pi/deepclause/skills/uppercase-text/workflow.dml",
+        "sha256": "5c5b1fccfdca09ffb274f5fd6af086555ac8528fbc61dda4d029d728d3285536"
+      },
+      "assets": [],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    }
+  ]
+}

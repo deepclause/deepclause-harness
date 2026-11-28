@@ -1,0 +1,108 @@
+% Trusted application policy. It cannot enlarge host permissions or sandbox grants.
+% Add restrictive clauses BEFORE these defaults; keep exactly one decision.
+bp_policy(shell,_,allow).
+bp_policy(preview,_,allow).
+bp_policy(delegate,_,allow).
+bp_policy(watch,_,allow).
+bp_policy(schedule,_,allow).
+bp_policy(workflow,_,allow).
+bp_policy(message,_,allow).
+
+bp_authorize(Operation,Subject) :-
+    ( once(bp_policy(Operation,Subject,Decision)) -> true
+    ; Decision=deny("No policy exists for this operation") ),
+    ( Decision == allow -> true
+    ; Decision=deny(Reason) -> throw(error(policy_denied(Operation,Reason),bp_authorize/2))
+    ; throw(error(invalid_policy_decision(Decision),bp_authorize/2)) ).
+
+% With serve's default provider concurrency of four, reserve a slot for the
+% foreground. Lower this if the host's provider concurrency is configured lower.
+bp_limit(active_jobs,3).
+bp_limit(recent_jobs,32).
+bp_limit(task_chars,12000).
+bp_limit(result_chars,8000).
+bp_limit(shell_output_chars,12000).
+bp_profile("analysis",[],120000).
+bp_profile("workspace",[bp_shell,bp_run_workflow],300000).
+
+bp_require(Condition,Reason) :-
+    ( once(Condition) -> true ; throw(error(invalid_request(Reason),blueprint)) ).
+bp_bounded(Text,Limit,Bounded) :-
+    string_length(Text,N),
+    ( N =< Limit -> Bounded=Text
+    ; sub_string(Text,0,Limit,_,Prefix),
+      string_concat(Prefix,"\n[truncated; use an artifact for the complete result]",Bounded) ).
+bp_error_text(Error,Text) :- term_string(Error,Raw),bp_bounded(Raw,1600,Text).
+% json_text returns a JSON atom in this runtime; Work string outputs must be
+% actual strings, not quoted atoms containing serialized JSON.
+bp_json_text(Value,Text) :- atom_json_dict(Raw,Value,[]),(string(Raw)->Text=Raw;atom_string(Raw,Text)).
+
+bp_run_script(Name,Args,Value) :- script_file(Name,Path),bp_run_script_path(Path,Args,Value).
+bp_run_script_path(Path,Args,Value) :-
+    exec(bash(argv:["python3",Path|Args],timeoutMs:15000),Result),
+    ( get_dict(exitCode,Result,0)
+    -> get_dict(stdout,Result,JSON),atom_json_dict(JSON,Value,[])
+    ; get_dict(stderr,Result,Error),throw(error(script_failed(Path,Error),bp_run_script_path/3)) ).
+
+% This permits an attempt, not receipt: the host checks the destination's
+% per-Agent Allow incoming messages flag on every delivery.
+bp_send_message(Agent,Message,Receipt) :-
+    bp_require((string(Agent),string_length(Agent,N),N>0,N=<256),"Agent must be an exact name or session ID"),
+    bp_require((string(Message),string_length(Message,M),M>0,M=<3000),"Message must contain 1..3000 characters"),
+    bp_authorize(message,Agent),
+    agent_send(existing(Agent),message{text:Message},Accepted),bp_json_text(Accepted,Receipt).
+
+bp_receiving_agents(Text) :- agent_recipients(Agents),bp_json_text(Agents,Text).
+bp_broadcast_message(Message,Text) :-
+    bp_require((string(Message),string_length(Message,N),N>0,N=<3000),"Message must contain 1..3000 characters"),
+    bp_authorize(message,all),agent_broadcast(message{text:Message},Report),bp_json_text(Report,Text).
+
+bp_preview(Action,Port,Text) :-
+    bp_require((integer(Port),Port>=1024,Port=<65535),"App port must be 1024..65535"),
+    bp_require(memberchk(Action,["open","close"]),"Preview action must be open or close"),
+    bp_authorize(preview,preview{action:Action,port:Port}),
+    ( Action=="open" -> exec(bash(previewPort:Port),Result)
+    ; exec(bash(closePreviewPort:Port),Result) ),
+    bp_json_text(Result,Text).
+
+bp_shell(Command,Timeout,Result) :-
+    bp_require((string(Command),string_length(Command,N),N>0,N=<32000),"Command must contain 1..32000 characters"),
+    bp_require((integer(Timeout),Timeout>=1,Timeout=<60000),"Shell timeout must be 1..60000 ms"),
+    bp_authorize(shell,command{command:Command,timeout_ms:Timeout}),
+    exec(bash(command:Command,timeoutMs:Timeout),Raw),
+    get_dict(exitCode,Raw,Code),get_dict(stdout,Raw,Out),get_dict(stderr,Raw,Err),
+    bp_limit(shell_output_chars,Limit),bp_bounded(Out,Limit,Stdout),bp_bounded(Err,Limit,Stderr),
+    Result=result{exit_code:Code,stdout:Stdout,stderr:Stderr}.
+bp_shell_text(Command,Timeout,Text) :- bp_shell(Command,Timeout,Result),bp_json_text(Result,Text).
+tool(bp_shell(Command,Timeout,Result),"Execute sandbox/backend shell; timeout is milliseconds, 1..60000. Check exit_code; stdout/stderr are bounded.",[string,integer]) :- bp_shell(Command,Timeout,Result).
+
+% Executable skill adapter for nested tasks. Registry facts and wrappers are
+% generated only from explicitly installed workflow declarations at assembly.
+bp_run_workflow(Name,InputsJSON,Report) :-
+    bp_require(bp_entry(Name,_,_,_),"Unknown registered workflow"),
+    bp_require((string(InputsJSON),string_length(InputsJSON,N),N=<32000),"Inputs JSON is too large"),
+    atom_json_dict(InputsJSON,Values,[]),bp_require(is_dict(Values),"Inputs must be a JSON object"),
+    ( once(bp_execute_workflow(Name,Values,Result)) -> true
+    ; throw(error(workflow_failed(Name),bp_run_workflow/3)) ),
+    bp_json_text(Result,Report).
+bp_input_values([],Values,[]) :-
+    bp_require(dict_pairs(Values,_,Pairs),"Cannot inspect workflow input object"),bp_require(Pairs==[],"Unexpected workflow input").
+bp_input_values([Spec|Rest],Values,[Value|More]) :-
+    bp_require(get_dict(name,Spec,Name),"Input spec has no name"),
+    bp_require(atom_string(Key,Name),"Invalid input name"),
+    bp_require(del_dict(Key,Values,Value,Remaining),"Missing workflow input"),
+    bp_require(get_dict(type,Spec,Type),"Input spec has no type"),
+    bp_require(bp_value_type(Type,Value),"Invalid input type"),bp_input_values(Rest,Remaining,More).
+bp_output_values([],[],[]).
+bp_output_values([Spec|Rest],[Value|More],[Key-Value|Pairs]) :-
+    get_dict(name,Spec,Name),atom_string(Key,Name),get_dict(type,Spec,Type),
+    bp_value_type(Type,Value),bp_output_values(Rest,More,Pairs).
+bp_value_type(Type,Value) :-
+    ( Type=="string" -> bp_require(string(Value),"Expected string")
+    ; Type=="integer" -> bp_require(integer(Value),"Expected integer")
+    ; Type=="number" -> bp_require(number(Value),"Expected number")
+    ; Type=="boolean" -> bp_require((Value==true;Value==false),"Expected boolean")
+    ; Type=="file" -> bp_require(string(Value),"Expected workspace-relative file"),
+                     bp_run_script(bp_io,["validate-file",Value],_)
+    ; throw(error(unsupported_workflow_type(Type),bp_value_type/2)) ).
+tool(bp_run_workflow(Name,Inputs,Report),"Run an installed DML workflow by exact name; inputs is a JSON object string with exactly the declared input fields. No arbitrary goals.",[string,string]) :- bp_run_workflow(Name,Inputs,Report).

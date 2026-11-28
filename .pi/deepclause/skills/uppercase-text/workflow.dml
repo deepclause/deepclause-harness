@@ -1,0 +1,4 @@
+% One independently editable workflow bundle; no Agent shell or shared library code.
+workflow(_{name:"Uppercase text",goal:"wf_uppercase_text_run",description:"Uppercase supplied text deterministically.",inputs:[_{name:"Text",type:"string"}],outputs:[_{name:"Upper",type:"string"}]}).
+wf_uppercase_text_run(Text,Upper) :- string_upper(Text,Upper).
+doc(wf_uppercase_text_run/2,"wf_uppercase_text_run(+Text,-Upper): deterministic uppercase conversion.").

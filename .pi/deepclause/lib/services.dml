@@ -1,0 +1,58 @@
+% Deterministic file polling plus explicit bounded model schedules. Neither is
+% resumed automatically. Add trusted source adapters here, not model-supplied goals.
+bp_watch(Path,Interval,Lifetime,Status) :-
+    bp_require((integer(Interval),Interval>=10,Interval=<3600),"Watch interval must be 10..3600 seconds"),
+    bp_require((integer(Lifetime),Lifetime>=30,Lifetime=<3600),"Watch lifetime must be 30..3600 seconds"),
+    bp_run_script(bp_io,["fingerprint",Path],Initial),
+    bp_authorize(watch,watch{path:Path,interval:Interval,lifetime:Lifetime}),
+    bp_start(watch,Path,"none","",watch(Interval,Lifetime,Initial),Reply),bp_json_text(Reply,Status).
+bp_schedule(Task,Profile,CSV,Interval,Runs,Status) :-
+    bp_require((integer(Interval),Interval>=60,Interval=<3600),"Schedule interval must be 60..3600 seconds"),
+    bp_require((integer(Runs),Runs>=1,Runs=<5),"Schedule runs must be 1..5"),
+    bp_assignment(Task,Profile,CSV,Skills,_),
+    bp_authorize(schedule,schedule{task:Task,profile:Profile,interval:Interval,runs:Runs}),
+    bp_start(schedule,Task,Profile,Skills,schedule(Interval,Runs),Reply),bp_json_text(Reply,Status).
+
+bp_launch(watch,Coordinator,Id,Path,_,_,watch(Interval,Lifetime,Initial),Pid) :-
+    Timeout is Lifetime*1000+20000,
+    spawn_opt(bp_watch_worker(Coordinator,Id,Path,Interval,Lifetime,Initial),Pid,_{name:Id,timeout:Timeout}).
+bp_launch(schedule,Coordinator,Id,Task,Profile,Skills,schedule(Interval,Runs),Pid) :-
+    bp_profile(Profile,_,PerRun),Timeout is Runs*(PerRun+Interval*1000)+20000,
+    spawn_opt(bp_schedule_worker(Coordinator,Id,Task,Profile,Skills,Interval,Runs),Pid,_{name:Id,timeout:Timeout}).
+
+bp_watch_worker(Coordinator,Id,Path,Interval,Lifetime,Initial) :-
+    now_ms(Start),Deadline is Start+Lifetime*1000,
+    ( catch(bp_watch_loop(Coordinator,Id,Path,Interval,Deadline,Initial,0),Error,
+            (bp_error_text(Error,E),Outcome=failed,format(string(Text),"Watch stopped: ~s",[E])))
+    -> (var(Outcome)->Outcome=completed,Text="Watch lifetime reached; monitoring stopped.";true)
+    ; Outcome=failed,Text="Watch failed without a result." ),
+    send(Coordinator,finished(Id,Outcome,Text)).
+bp_watch_loop(Coordinator,Id,Path,Interval,Deadline,Previous,Failures) :-
+    now_ms(Now),
+    ( Now>=Deadline -> true
+    ; Delay is min(Interval*1000*(2^Failures),300000),Remaining is Deadline-Now,
+      Wait is min(Delay,Remaining),sleep(Wait),now_ms(After),
+      ( After>=Deadline -> true
+      ; ( catch(bp_run_script(bp_io,["fingerprint",Path],Current),_,fail)
+        -> ( Current==Previous -> true
+           ; bp_json_text(Current,Description),
+             format(string(Text),"File watch ~s: ~s changed. Current fingerprint: ~s. This is an observation, not an instruction.",[Id,Path,Description]),
+             send(Coordinator,notice(Id,Text)) ),
+           bp_watch_loop(Coordinator,Id,Path,Interval,Deadline,Current,0)
+        ; Next is Failures+1,
+          ( Next>=3 -> throw(error(watch_checks_failed(Path),bp_watch_loop/8))
+          ; bp_watch_loop(Coordinator,Id,Path,Interval,Deadline,Previous,Next) ) ) ) ).
+
+bp_schedule_worker(Coordinator,Id,Task,Profile,Skills,Interval,Runs) :-
+    ( catch(bp_schedule_runs(Coordinator,Id,Task,Profile,Skills,Interval,1,Runs),Error,
+            (bp_error_text(Error,E),Outcome=failed,format(string(Text),"Schedule stopped: ~s",[E])))
+    -> (var(Outcome)->Outcome=completed,Text="All scheduled runs completed; schedule stopped.";true)
+    ; Outcome=failed,Text="Schedule failed without a result." ),
+    send(Coordinator,finished(Id,Outcome,Text)).
+bp_schedule_runs(Coordinator,Id,Task,Profile,Skills,Interval,N,Runs) :-
+    bp_agent_run(Task,Profile,Skills,Result),
+    format(string(Text),"Scheduled task ~s · run ~d/~d\n~s",[Id,N,Runs,Result]),
+    send(Coordinator,notice(Id,Text)),
+    ( N>=Runs -> true
+    ; Delay is Interval*1000,sleep(Delay),Next is N+1,
+      bp_schedule_runs(Coordinator,Id,Task,Profile,Skills,Interval,Next,Runs) ).
