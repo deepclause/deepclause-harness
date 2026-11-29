@@ -54,6 +54,8 @@ Open the authenticated URL it prints, click a workflow, and use a file from
 `examples/inputs/` (meeting notes, a sales CSV, a budget list). `npm run
 start:local` serves the same harness without network access.
 
+![The Work home with the bundled workflow catalog](docs/images/work-home.png)
+
 To use the harness from the CLI or REPL instead:
 
 ```sh
@@ -63,8 +65,8 @@ deepclause repl --mode work --harness .pi/deepclause/harness.dml     # Work shel
 
 ## Included workflows
 
-Run from the sidebar, the API or (as a tool) the agent. The first ten need no
-network.
+Run from the sidebar, the API or (as a tool) the agent. Only the two retrieval
+workflows need network access.
 
 | Workflow | Inputs | What it returns |
 | --- | --- | --- |
