@@ -1,7 +1,7 @@
 {
   "v": 1,
   "generatedBy": "deepclause-harness",
-  "harnessSha256": "58e7dd9a1098cc344130fe6943390c30ef994c3b7818262843c4c5aed02f017a",
+  "harnessSha256": "9e37df670f64fa89cf73aa9c4457e5547b82d32479369130b3efcec869111723",
   "workflows": [
     {
       "name": "Extract actions and decisions",
@@ -12,7 +12,7 @@
       "assets": [
         {
           "path": ".pi/deepclause/scripts/docs.py",
-          "sha256": "047ad76c7042235ee27551b569b249253e81e2a8f18fd154dc31231ec1a853ea"
+          "sha256": "a3f900910048902dd7a79ee930eaeee6bb049b86b34d5a43be7121f5da98bbd1"
         }
       ],
       "dependency": {
@@ -80,7 +80,7 @@
       "assets": [
         {
           "path": ".pi/deepclause/scripts/docs.py",
-          "sha256": "047ad76c7042235ee27551b569b249253e81e2a8f18fd154dc31231ec1a853ea"
+          "sha256": "a3f900910048902dd7a79ee930eaeee6bb049b86b34d5a43be7121f5da98bbd1"
         }
       ],
       "dependency": {
@@ -106,7 +106,7 @@
       "assets": [
         {
           "path": ".pi/deepclause/scripts/docs.py",
-          "sha256": "047ad76c7042235ee27551b569b249253e81e2a8f18fd154dc31231ec1a853ea"
+          "sha256": "a3f900910048902dd7a79ee930eaeee6bb049b86b34d5a43be7121f5da98bbd1"
         }
       ],
       "dependency": {
@@ -153,7 +153,7 @@
       "assets": [
         {
           "path": ".pi/deepclause/scripts/docs.py",
-          "sha256": "047ad76c7042235ee27551b569b249253e81e2a8f18fd154dc31231ec1a853ea"
+          "sha256": "a3f900910048902dd7a79ee930eaeee6bb049b86b34d5a43be7121f5da98bbd1"
         }
       ],
       "dependency": {
@@ -299,6 +299,32 @@
         {
           "path": ".pi/deepclause/scripts/net.py",
           "sha256": "33b45dcc41195596dcf0f158bc46c6d0f67694e8b515fb95ff863b632cb346e6"
+        }
+      ],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Weekly brief",
+      "source": {
+        "path": ".pi/deepclause/skills/weekly-brief/workflow.dml",
+        "sha256": "a107275679c9de3d41f1754b4105068f31b17eacada08eff948fdba3f1c6d84b"
+      },
+      "assets": [
+        {
+          "path": ".pi/deepclause/scripts/docs.py",
+          "sha256": "a3f900910048902dd7a79ee930eaeee6bb049b86b34d5a43be7121f5da98bbd1"
         }
       ],
       "dependency": {

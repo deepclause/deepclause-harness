@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 MAX_FILE = 8 * 1024 * 1024
@@ -244,6 +245,29 @@ def csv_profile(path: Path, max_rows: int, top_n: int) -> dict:
     }
 
 
+def list_documents(value: str, maximum: int, extension: str) -> dict:
+    path = workspace_path(value)
+    if not path.is_dir():
+        fail(f"Not a directory: {value}")
+    files, truncated = [], False
+    for child in sorted(path.iterdir(), key=lambda item: item.name):
+        if child.is_symlink() or not child.is_file():
+            continue
+        if extension and child.suffix.lower() != "." + extension:
+            continue
+        if len(files) >= maximum:
+            truncated = True
+            break
+        stat = child.stat()
+        files.append({
+            "name": child.name,
+            "path": str(child.relative_to(Path.cwd().resolve())),
+            "bytes": stat.st_size,
+            "modified": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stat.st_mtime)),
+        })
+    return {"ok": True, "directory": value, "files": files, "truncated": truncated}
+
+
 def portfolio(value: str) -> dict:
     """Normalize a portfolio list from inline JSON or a workspace-relative file."""
     text = value.strip()
@@ -309,16 +333,28 @@ def option(argv: list[str], name: str, default: int) -> int:
 
 def main(argv: list[str]) -> None:
     if not argv:
-        raise UsageError("Usage: docs.py stats|text|csv|portfolio FILE|JSON ...")
+        raise UsageError("Usage: docs.py stats|text|csv|list|portfolio TARGET ...")
     command = argv[0]
     positional = [item for item in argv[1:] if not item.startswith("--")]
-    for option_name in ("--max-chars", "--max-rows", "--top"):
+    for option_name in ("--max-chars", "--max-rows", "--top", "--max", "--ext"):
         if option_name in argv:
             index = argv.index(option_name)
             if index + 1 < len(argv):
                 positional = [item for item in positional if item != argv[index + 1]]
     if not positional:
         raise UsageError(f"{command} needs a file")
+    if command == "list":
+        maximum = option(argv, "--max", 5)
+        if not (1 <= maximum <= 20):
+            raise UsageError("--max must be 1..20")
+        extension = "md"
+        if "--ext" in argv:
+            index = argv.index("--ext")
+            extension = argv[index + 1] if index + 1 < len(argv) else "md"
+            if not re.fullmatch(r"[a-z0-9]{1,10}", extension):
+                raise UsageError("--ext must be a short lowercase extension")
+        emit(list_documents(positional[0], maximum, extension))
+        return
     if command == "portfolio":
         emit(portfolio(positional[0]))
         return

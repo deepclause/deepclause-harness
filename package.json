@@ -4,7 +4,9 @@
   "private": true,
   "description": "A reusable DeepClause Work agent harness: workflows, skills and a guarded runtime policy, authored in DML.",
   "license": "MIT",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "assemble": "python3 .pi/deepclause/scripts/assemble.py",
     "check:assembly": "python3 .pi/deepclause/scripts/assemble.py --check",
@@ -16,6 +18,7 @@
     "check": "npm test",
     "start": "deepclause serve .pi/deepclause/harness.dml --sandbox --allow-network",
     "start:local": "deepclause serve .pi/deepclause/harness.dml",
-    "smoke:net": "python3 .pi/deepclause/scripts/net.py feed https://hnrss.org/frontpage --max-items 3 && python3 .pi/deepclause/scripts/net.py fetch https://example.com"
+    "smoke:net": "python3 .pi/deepclause/scripts/net.py feed https://hnrss.org/frontpage --max-items 3 && python3 .pi/deepclause/scripts/net.py fetch https://example.com",
+    "screenshots": "node scripts/screenshots.mjs"
   }
 }

@@ -1,0 +1,66 @@
+% Composition demo: summarize each Markdown file with the bundled "Summarize
+% document" workflow, then combine those summaries into one brief. Requires the
+% serve host capability run_workflow/3 (a user-started run pins the catalog).
+workflow(_{
+    name:"Weekly brief",
+    goal:"wf_weekly_brief_run",
+    description:"Summarize every Markdown file in a directory by reusing the Summarize document workflow, then combine the results into one brief that cites each file.",
+    inputs:[
+        _{name:"Directory",type:string,description:"Workspace-relative directory of Markdown files",default:"examples/inputs"},
+        _{name:"MaxFiles",type:integer,description:"Files to summarize (1..5)",default:3}
+    ],
+    outputs:[
+        _{name:"Brief",type:string,description:"Combined brief grounded in the per-file summaries"},
+        _{name:"Files",type:string,description:"Files that were summarized, one per line"},
+        _{name:"Summaries",type:string,description:"Per-file summaries with failures stated"},
+        _{name:"FileCount",type:integer,description:"Files considered"}
+    ]
+}).
+
+script_file(wf_weekly_brief_docs,".pi/deepclause/scripts/docs.py").
+
+wf_weekly_brief_run(Directory,MaxFiles,Brief,Files,Summaries,FileCount) :-
+    bp_require((string(Directory),string_length(Directory,N),N>0,N=<300),"Directory must be a short path"),
+    bp_require((sub_string(Directory,0,1,_,First),First\=="-"),"Directory must not start with '-'"),
+    bp_require((integer(MaxFiles),MaxFiles>=1,MaxFiles=<5),"MaxFiles must be 1..5"),
+    number_string(MaxFiles,MaxText),
+    bp_run_script(wf_weekly_brief_docs,["list",Directory,"--max",MaxText,"--ext","md"],Listing),
+    bp_ok(Listing),
+    get_dict(files,Listing,FileList),
+    length(FileList,FileCount),
+    wf_weekly_brief_compose(FileList,Brief,Files,Summaries).
+
+wf_weekly_brief_compose([], "No Markdown files were found in this directory. Nothing was summarized.", "", "" ).
+wf_weekly_brief_compose(FileList,Brief,Files,Summaries) :-
+    FileList\==[],
+    wf_weekly_brief_each(FileList,Lines,Paths),
+    join_lines(Lines,Summaries),
+    join_lines(Paths,Files),
+    wf_weekly_brief_prompt(Summaries,Prompt),
+    prompt(Prompt,string(Raw)),
+    bp_trim_lines(Raw,Brief).
+
+wf_weekly_brief_each([],[],[]).
+wf_weekly_brief_each([File|Rest],[Line|Lines],[Path|Paths]) :-
+    get_dict(path,File,Path),
+    wf_weekly_brief_one(Path,Line),
+    wf_weekly_brief_each(Rest,Lines,Paths).
+
+% One child workflow per file. The child is the same immutable publication this
+% run pinned, so it cannot change halfway through the brief.
+wf_weekly_brief_one(Path,Line) :-
+    run_workflow("Summarize document",_{'File':Path,'Style':"bullets",'MaxWords':120},Result),
+    (   get_dict(ok,Result,true)
+    ->  get_dict(outputs,Result,Outputs),
+        get_dict('Summary',Outputs,Summary),
+        format(string(Line),"~w: ~w",[Path,Summary])
+    ;   get_dict(error,Result,Why),
+        format(string(Line),"~w: summary failed (~w)",[Path,Why])
+    ).
+
+wf_weekly_brief_prompt(Summaries,Prompt) :-
+    format(string(Prompt),
+        "Write a weekly brief for the document owner from the per-file summaries below.~n~nRules:~n- Use only these summaries; do not add facts, numbers or files.~n- Cite the file path for each point, and mention failed summaries plainly.~n- 2-4 short paragraphs or bullets; no headings, no invented deadlines.~n~nSUMMARIES:~n~w",
+        [Summaries]).
+
+doc(wf_weekly_brief_run/6,"wf_weekly_brief_run(+Directory,+MaxFiles,-Brief,-Files,-Summaries,-FileCount): composes the Summarize document workflow; serve-only run_workflow/3.").

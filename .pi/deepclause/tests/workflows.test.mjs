@@ -14,8 +14,8 @@ import { execFileSync } from 'node:child_process';
 import * as http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { loadSDK } from '../scripts/sdk.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadSDK, sdkEntry } from '../scripts/sdk.mjs';
 
 const { createHarnessRepl, createReplToolset } = await loadSDK();
 const base = fileURLToPath(new URL('..', import.meta.url));
@@ -119,6 +119,12 @@ async function open({ root, scripted = model() } = {}) {
   const spec = await repl.workSpec();
   assert.equal(spec.status, 'ready', JSON.stringify(spec.diagnostics));
   return { root, repl, scripted, spec };
+}
+
+async function until(read, predicate, timeout = 60000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) { const value = await read(); if (predicate(value)) return value; await new Promise(resolve => setTimeout(resolve, 100)); }
+  throw new Error('Timed out waiting for serve work');
 }
 
 async function run(repl, name, inputs) {
@@ -260,6 +266,49 @@ test('diff review reports an empty range without calling the model', async () =>
   assert.equal(outputs.Risks, '');
   assert.equal(scripted.prompts.length, before);
 });
+
+test('weekly brief composes the published Summarize document workflow in serve', async () => {
+  const root = await workspace();
+  const prompts = [];
+  const backend = { complete: async request => {
+    const prompt = (request.messages ?? []).map(message => message.content).join('\n');
+    prompts.push(prompt);
+    const answer = prompt.includes('Write a weekly brief')
+      ? 'This week: meeting-notes.md records the import decision.'
+      : 'SUMMARY:\nGrounded summary of meeting notes.\nPOINTS:\n- Import fix decided';
+    const setter = request.tools?.find(tool => tool.name === 'set_result');
+    if (setter) {
+      const variable = setter.parameters.properties.variable.enum[0];
+      return { text: '', toolCalls: [
+        { id: `set-${prompts.length}`, name: 'set_result', arguments: { variable, value: answer } },
+        { id: `finish-${prompts.length}`, name: 'finish', arguments: { success: true } },
+      ] };
+    }
+    return { text: answer };
+  } };
+  const { startServe } = await import(pathToFileURL(path.join(path.dirname(await sdkEntry()), 'serve/server.js')).href);
+  const server = await startServe({ workspace: root, file: '.pi/deepclause/harness.dml', port: 0,
+    model: 'test', provider: 'openai', backend, tools: ['bash'] });
+  resources.push(() => server.close());
+  const api = async (route, body) => {
+    const response = await fetch(`${server.url}/api/${route}`, { method: body === undefined ? 'GET' : 'POST',
+      headers: { Authorization: `Bearer ${server.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body) });
+    const value = await response.json();
+    assert.ok(response.ok, JSON.stringify(value));
+    return value;
+  };
+  const started = await api('workflows/Weekly%20brief/runs', { inputs: { Directory: 'examples/inputs', MaxFiles: 2 } });
+  const done = await until(() => api(`sessions/${started.sessionId}`), view => view.workflow?.finishedAt);
+  assert.equal(done.workflow.result.ok, true, JSON.stringify(done.workflow.result));
+  assert.equal(done.workflow.result.outputs.FileCount, 1);
+  assert.match(done.workflow.result.outputs.Files, /meeting-notes\.md/);
+  assert.match(done.workflow.result.outputs.Summaries, /Grounded summary/);
+  assert.match(done.workflow.result.outputs.Brief, /meeting-notes\.md/);
+  // One child summary prompt and one final brief prompt.
+  assert.ok(prompts.some(prompt => prompt.includes('Summarize the document below')));
+  assert.ok(prompts.some(prompt => prompt.includes('Write a weekly brief')));
+}, 120000);
 
 test('summarize web page sends bounded fixture text to the model and splits the reply', async () => {
   const origin = await fixtureServer();

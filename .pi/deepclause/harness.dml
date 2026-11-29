@@ -38,7 +38,8 @@ shell(_{
         _{name:"List receiving Agents",goal:"bp_wf_receiving_agents_0",description:"List live Work Agents with incoming messages enabled. Busy Agents remain eligible; this snapshot does not reserve delivery or reopen saved Agents.",inputs:[],outputs:[_{name:"Agents",type:"string"}]},
         _{name:"Text statistics",goal:"bp_wf_text_tools_0",description:"Count an existing UTF-8 file without modifying it.",inputs:[_{name:"File",type:"file"}],outputs:[_{name:"Report",type:"string"}]},
         _{name:"Uppercase text",goal:"bp_wf_uppercase_text_0",description:"Uppercase supplied text deterministically.",inputs:[_{name:"Text",type:"string"}],outputs:[_{name:"Upper",type:"string"}]},
-        _{name:"Summarize web page",goal:"bp_wf_web_summary_0",description:"Fetch one public http(s) page with bounded size/time, extract readable text, and summarize it using only that page. Reports failures instead of guessing.",inputs:[_{name:"URL",type:"string",description:"Absolute http(s) URL, for example https://en.wikipedia.org/wiki/Prolog"},_{name:"Question",type:"string",description:"Optional focus; empty means a general summary",default:""},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private hosts (LAN only; this widens SSRF exposure)",default:false}],outputs:[_{name:"Title",type:"string",description:"Page title as retrieved"},_{name:"Summary",type:"string",description:"2-4 sentences grounded in the page"},_{name:"KeyPoints",type:"string",description:"Up to 5 bullet lines"},_{name:"Source",type:"string",description:"Final URL after redirects"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]}
+        _{name:"Summarize web page",goal:"bp_wf_web_summary_0",description:"Fetch one public http(s) page with bounded size/time, extract readable text, and summarize it using only that page. Reports failures instead of guessing.",inputs:[_{name:"URL",type:"string",description:"Absolute http(s) URL, for example https://en.wikipedia.org/wiki/Prolog"},_{name:"Question",type:"string",description:"Optional focus; empty means a general summary",default:""},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private hosts (LAN only; this widens SSRF exposure)",default:false}],outputs:[_{name:"Title",type:"string",description:"Page title as retrieved"},_{name:"Summary",type:"string",description:"2-4 sentences grounded in the page"},_{name:"KeyPoints",type:"string",description:"Up to 5 bullet lines"},_{name:"Source",type:"string",description:"Final URL after redirects"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]},
+        _{name:"Weekly brief",goal:"bp_wf_weekly_brief_0",description:"Summarize every Markdown file in a directory by reusing the Summarize document workflow, then combine the results into one brief that cites each file.",inputs:[_{name:"Directory",type:"string",description:"Workspace-relative directory of Markdown files",default:"examples/inputs"},_{name:"MaxFiles",type:"integer",description:"Files to summarize (1..5)",default:3}],outputs:[_{name:"Brief",type:"string",description:"Combined brief grounded in the per-file summaries"},_{name:"Files",type:"string",description:"Files that were summarized, one per line"},_{name:"Summaries",type:"string",description:"Per-file summaries with failures stated"},_{name:"FileCount",type:"integer",description:"Files considered"}]}
     ]
 }).
 
@@ -1102,6 +1103,55 @@ wf_web_summary_prompt(URL,Question,Text,Prompt) :-
 
 doc(wf_web_summary/8,"wf_web_summary_run(+URL,+Question,+AllowPrivate,-Title,-Summary,-KeyPoints,-Source,-FetchedAt): one bounded fetch then a grounded summary; no search connector, no fallback content.").
 
+% Package: weekly-brief
+script_file(wf_weekly_brief_docs,".pi/deepclause/scripts/docs.py").
+
+wf_weekly_brief_run(Directory,MaxFiles,Brief,Files,Summaries,FileCount) :-
+    bp_require((string(Directory),string_length(Directory,N),N>0,N=<300),"Directory must be a short path"),
+    bp_require((sub_string(Directory,0,1,_,First),First\=="-"),"Directory must not start with '-'"),
+    bp_require((integer(MaxFiles),MaxFiles>=1,MaxFiles=<5),"MaxFiles must be 1..5"),
+    number_string(MaxFiles,MaxText),
+    bp_run_script(wf_weekly_brief_docs,["list",Directory,"--max",MaxText,"--ext","md"],Listing),
+    bp_ok(Listing),
+    get_dict(files,Listing,FileList),
+    length(FileList,FileCount),
+    wf_weekly_brief_compose(FileList,Brief,Files,Summaries).
+
+wf_weekly_brief_compose([], "No Markdown files were found in this directory. Nothing was summarized.", "", "" ).
+
+wf_weekly_brief_compose(FileList,Brief,Files,Summaries) :-
+    FileList\==[],
+    wf_weekly_brief_each(FileList,Lines,Paths),
+    join_lines(Lines,Summaries),
+    join_lines(Paths,Files),
+    wf_weekly_brief_prompt(Summaries,Prompt),
+    prompt(Prompt,string(Raw)),
+    bp_trim_lines(Raw,Brief).
+
+wf_weekly_brief_each([],[],[]).
+
+wf_weekly_brief_each([File|Rest],[Line|Lines],[Path|Paths]) :-
+    get_dict(path,File,Path),
+    wf_weekly_brief_one(Path,Line),
+    wf_weekly_brief_each(Rest,Lines,Paths).
+
+wf_weekly_brief_one(Path,Line) :-
+    run_workflow("Summarize document",_{'File':Path,'Style':"bullets",'MaxWords':120},Result),
+    (   get_dict(ok,Result,true)
+    ->  get_dict(outputs,Result,Outputs),
+        get_dict('Summary',Outputs,Summary),
+        format(string(Line),"~w: ~w",[Path,Summary])
+    ;   get_dict(error,Result,Why),
+        format(string(Line),"~w: summary failed (~w)",[Path,Why])
+    ).
+
+wf_weekly_brief_prompt(Summaries,Prompt) :-
+    format(string(Prompt),
+        "Write a weekly brief for the document owner from the per-file summaries below.~n~nRules:~n- Use only these summaries; do not add facts, numbers or files.~n- Cite the file path for each point, and mention failed summaries plainly.~n- 2-4 short paragraphs or bullets; no headings, no invented deadlines.~n~nSUMMARIES:~n~w",
+        [Summaries]).
+
+doc(wf_weekly_brief_run/6,"wf_weekly_brief_run(+Directory,+MaxFiles,-Brief,-Files,-Summaries,-FileCount): composes the Summarize document workflow; serve-only run_workflow/3.").
+
 script_file(bp_bundle_action_items,".pi/deepclause/skills/action-items/workflow.dml").
 
 bp_skill("action-items","Extract only explicit actions, decisions and open questions from notes or a transcript.",".pi/deepclause/skills/action-items/SKILL.md",".pi/deepclause/skills/action-items","fdf20cb57bff2827ed1ead218a32968b196436c15ff1c8dd8f8152f03468667b",["Extract actions and decisions"]).
@@ -1181,6 +1231,14 @@ bp_skill("web-summary","Fetch one public web page with bounded size/time and sum
 bp_skill_auto("web-summary").
 
 script_file(bp_skill_web_summary,".pi/deepclause/skills/web-summary/SKILL.md").
+
+script_file(bp_bundle_weekly_brief,".pi/deepclause/skills/weekly-brief/workflow.dml").
+
+bp_skill("weekly-brief","Compose per-file summaries into one weekly brief by reusing the Summarize document workflow.",".pi/deepclause/skills/weekly-brief/SKILL.md",".pi/deepclause/skills/weekly-brief","2b0e1c75a771c56774b071dd8b2b9ba89c58977e72e067d1ae09c6239192f547",["Weekly brief"]).
+
+bp_skill_auto("weekly-brief").
+
+script_file(bp_skill_weekly_brief,".pi/deepclause/skills/weekly-brief/SKILL.md").
 
 bp_skill("workspace-tools","Inspect, edit, and verify files in this workspace using sandboxed shell commands and Python. Use for general file-processing tasks.",".pi/deepclause/skills/workspace-tools/SKILL.md",".pi/deepclause/skills/workspace-tools","ab41d7c98c169914e37f36023eb24498818eea485c7b0c7ed4c3bc5e29178dbf",[]).
 
@@ -1267,3 +1325,9 @@ bp_wf_web_summary_0(A0,A1,A2,A3,A4,A5,A6,A7) :- bp_authorize(workflow,"Summarize
 bp_entry("Summarize web page",bp_wf_web_summary_0,[_{name:"URL",type:"string",description:"Absolute http(s) URL, for example https://en.wikipedia.org/wiki/Prolog"},_{name:"Question",type:"string",description:"Optional focus; empty means a general summary",default:""},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private hosts (LAN only; this widens SSRF exposure)",default:false}],[_{name:"Title",type:"string",description:"Page title as retrieved"},_{name:"Summary",type:"string",description:"2-4 sentences grounded in the page"},_{name:"KeyPoints",type:"string",description:"Up to 5 bullet lines"},_{name:"Source",type:"string",description:"Final URL after redirects"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]).
 
 bp_execute_workflow("Summarize web page",Values,Result) :- bp_require(bp_input_values([_{name:"URL",type:"string",description:"Absolute http(s) URL, for example https://en.wikipedia.org/wiki/Prolog"},_{name:"Question",type:"string",description:"Optional focus; empty means a general summary",default:""},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private hosts (LAN only; this widens SSRF exposure)",default:false}],Values,[A0,A1,A2]),"Workflow input validation failed"),bp_require(bp_wf_web_summary_0(A0,A1,A2,A3,A4,A5,A6,A7),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Title",type:"string",description:"Page title as retrieved"},_{name:"Summary",type:"string",description:"2-4 sentences grounded in the page"},_{name:"KeyPoints",type:"string",description:"Up to 5 bullet lines"},_{name:"Source",type:"string",description:"Final URL after redirects"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}],[A3,A4,A5,A6,A7],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
+
+bp_wf_weekly_brief_0(A0,A1,A2,A3,A4,A5) :- bp_authorize(workflow,"Weekly brief"),wf_weekly_brief_run(A0,A1,A2,A3,A4,A5).
+
+bp_entry("Weekly brief",bp_wf_weekly_brief_0,[_{name:"Directory",type:"string",description:"Workspace-relative directory of Markdown files",default:"examples/inputs"},_{name:"MaxFiles",type:"integer",description:"Files to summarize (1..5)",default:3}],[_{name:"Brief",type:"string",description:"Combined brief grounded in the per-file summaries"},_{name:"Files",type:"string",description:"Files that were summarized, one per line"},_{name:"Summaries",type:"string",description:"Per-file summaries with failures stated"},_{name:"FileCount",type:"integer",description:"Files considered"}]).
+
+bp_execute_workflow("Weekly brief",Values,Result) :- bp_require(bp_input_values([_{name:"Directory",type:"string",description:"Workspace-relative directory of Markdown files",default:"examples/inputs"},_{name:"MaxFiles",type:"integer",description:"Files to summarize (1..5)",default:3}],Values,[A0,A1]),"Workflow input validation failed"),bp_require(bp_wf_weekly_brief_0(A0,A1,A2,A3,A4,A5),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Brief",type:"string",description:"Combined brief grounded in the per-file summaries"},_{name:"Files",type:"string",description:"Files that were summarized, one per line"},_{name:"Summaries",type:"string",description:"Per-file summaries with failures stated"},_{name:"FileCount",type:"integer",description:"Files considered"}],[A2,A3,A4,A5],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
