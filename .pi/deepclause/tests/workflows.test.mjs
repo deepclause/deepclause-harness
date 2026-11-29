@@ -10,6 +10,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import * as http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,6 +31,26 @@ async function workspace() {
     filter: source => !['tests', 'serve', 'repl', '__pycache__'].some(name => source === path.join(base, name)) });
   await fs.cp(fileURLToPath(new URL('../../../examples', import.meta.url)), path.join(root, 'examples'), { recursive: true });
   return root;
+}
+
+async function gitFixture(root) {
+  const dir = path.join(root, 'gitdemo');
+  await fs.mkdir(dir, { recursive: true });
+  const when = { GIT_AUTHOR_DATE: '2020-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' };
+  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: { ...process.env, ...when } });
+  git('init', '-q');
+  git('config', 'user.email', 'harness@example.test');
+  git('config', 'user.name', 'Harness Test');
+  await fs.writeFile(path.join(dir, 'README.md'), '# Demo\n\nLine one.\nLine two.\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'Initial import');
+  await fs.writeFile(path.join(dir, 'report.py'), 'def total(rows):\n    return sum(rows)\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'Add report generator');
+  await fs.writeFile(path.join(dir, 'report.py'), 'def total(rows):\n    return round(sum(rows), 2)\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'Fix report rounding');
+  return dir;
 }
 
 async function fixtureServer() {
@@ -59,10 +80,15 @@ function model() {
   const prompts = [];
   const summaryAnswer = 'SUMMARY:\nGrounded two-sentence summary of the supplied text.\nPOINTS:\n- First point\n- Second point';
   const actionAnswer = 'SUMMARY:\nMeeting context.\nACTIONS:\n- Ben profiles the importer\nDECISIONS:\n- Ship the import fix\nQUESTIONS:\n- Who owns customer communication?';
+  const diffAnswer = 'SUMMARY:\nChanges are small and focused.\nRISKS:\n- report.py rounding can still overflow\nTESTS:\n- Add a rounding test at 0.5';
+  const notesAnswer = 'Added\n- Report generator (abc1234)\nFixed\n- Report rounding (def5678)';
   const backend = { complete: async request => {
     const prompt = (request.messages ?? []).map(message => message.content).join('\n');
     prompts.push(prompt);
-    const answer = prompt.includes('ACTIONS:') ? actionAnswer : summaryAnswer;
+    const answer = prompt.includes('ACTIONS:') ? actionAnswer
+      : prompt.includes('RISKS:') ? diffAnswer
+      : prompt.includes('Write release notes') ? notesAnswer
+      : summaryAnswer;
     // Typed DML outputs are bound through the host's set_result protocol, not
     // from free text; answer exactly like a cooperating model.
     const setter = request.tools?.find(tool => tool.name === 'set_result');
@@ -185,6 +211,54 @@ test('budget portfolio refuses an infeasible mandatory set and malformed items',
     /mandatory items already exceed the budget|Failed/);
   await assert.rejects(run(repl, 'Budget portfolio (CLP)', { Items: '[{"name":"x","cost":1.5,"value":2}]', Budget: 10 }),
     /integer|Failed/);
+});
+
+test('release notes read commits from a local repository', async () => {
+  const { root, repl } = await open();
+  await gitFixture(root);
+  const outputs = await run(repl, 'Release notes from git', { Repo: 'gitdemo', Since: '2000-01-01', MaxCommits: 10 });
+  assert.equal(outputs.CommitCount, 3);
+  assert.match(outputs.Commits, /Fix report rounding/);
+  assert.match(outputs.Commits, /Add report generator/);
+  assert.match(outputs.Notes, /Report generator/);
+  assert.match(outputs.Range, /^since /);
+});
+
+test('release notes skip the model when the range is empty', async () => {
+  const { root, repl, scripted } = await open();
+  await gitFixture(root);
+  const before = scripted.prompts.length;
+  const outputs = await run(repl, 'Release notes from git', { Repo: 'gitdemo', Since: '2026-01-01', MaxCommits: 10 });
+  assert.equal(outputs.CommitCount, 0);
+  assert.equal(outputs.Commits, '');
+  assert.match(outputs.Notes, /No commits matched/);
+  assert.equal(scripted.prompts.length, before);
+});
+
+test('diff review reports exact line counts and parsed review sections', async () => {
+  const { root, repl } = await open();
+  await gitFixture(root);
+  const outputs = await run(repl, 'Diff review', { Repo: 'gitdemo', Base: 'HEAD~1', Head: 'HEAD', MaxLines: 200 });
+  assert.equal(outputs.Added, 1);
+  assert.equal(outputs.Deleted, 1);
+  assert.equal(outputs.Truncated, false);
+  assert.match(outputs.Files, /report\.py \(\+1\/-1\)/);
+  assert.equal(outputs.Summary, 'Changes are small and focused.');
+  assert.match(outputs.Risks, /rounding/);
+  assert.match(outputs.MissingTests, /rounding test/);
+});
+
+test('diff review reports an empty range without calling the model', async () => {
+  const { root, repl, scripted } = await open();
+  await gitFixture(root);
+  const before = scripted.prompts.length;
+  const outputs = await run(repl, 'Diff review', { Repo: 'gitdemo', Base: 'HEAD', Head: 'HEAD' });
+  assert.equal(outputs.Added, 0);
+  assert.equal(outputs.Deleted, 0);
+  assert.equal(outputs.Truncated, false);
+  assert.match(outputs.Summary, /No changes/);
+  assert.equal(outputs.Risks, '');
+  assert.equal(scripted.prompts.length, before);
 });
 
 test('summarize web page sends bounded fixture text to the model and splits the reply', async () => {

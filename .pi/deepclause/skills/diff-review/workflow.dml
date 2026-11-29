@@ -1,0 +1,93 @@
+% Review a git diff. Git supplies the changes and counts; the model reviews only
+% that evidence and must say when the diff is truncated.
+workflow(_{
+    name:"Diff review",
+    goal:"wf_diff_review_run",
+    description:"Read a local git diff, summarise it, and list risks and missing tests using only the changed code shown.",
+    inputs:[
+        _{name:"Repo",type:string,description:"Workspace-relative repository path",default:"."},
+        _{name:"Base",type:string,description:"Base revision or ref",default:"HEAD~1"},
+        _{name:"Head",type:string,description:"Head revision or ref",default:"HEAD"},
+        _{name:"MaxLines",type:integer,description:"Diff lines shown to the model (50..2000)",default:400}
+    ],
+    outputs:[
+        _{name:"Summary",type:string,description:"What changed, grounded in the diff"},
+        _{name:"Risks",type:string,description:"Specific regressions or bugs to check"},
+        _{name:"MissingTests",type:string,description:"Concrete missing test cases"},
+        _{name:"Files",type:string,description:"Changed files with +/- counts"},
+        _{name:"Added",type:integer,description:"Lines added"},
+        _{name:"Deleted",type:integer,description:"Lines deleted"},
+        _{name:"Truncated",type:boolean,description:"True when the diff exceeded MaxLines"}
+    ]
+}).
+
+wf_diff_review_run(Repo,Base,Head,MaxLines,Summary,Risks,MissingTests,Files,Added,Deleted,Truncated) :-
+    bp_require((string(Repo),string_length(Repo,R),R>0,R=<300),"Repo must be a short path"),
+    bp_require((sub_string(Repo,0,1,_,RepoFirst),RepoFirst\=="-"),"Repo must not start with '-'"),
+    bp_require((string(Base),string_length(Base,B),B>0,B=<120),"Base must be a short ref"),
+    bp_require((string(Head),string_length(Head,H),H>0,H=<120),"Head must be a short ref"),
+    bp_require((sub_string(Base,0,1,_,BaseFirst),BaseFirst\=="-"),"Base must not start with '-'"),
+    bp_require((sub_string(Head,0,1,_,HeadFirst),HeadFirst\=="-"),"Head must not start with '-'"),
+    bp_require((integer(MaxLines),MaxLines>=50,MaxLines=<2000),"MaxLines must be 50..2000"),
+    atomic_list_concat([Base,"..",Head],Range),
+    atom_string(Range,RangeString),
+    exec(bash(argv:["git","-C",Repo,"diff","--numstat",RangeString],timeoutMs:20000),Numstat),
+    get_dict(exitCode,Numstat,0),
+    get_dict(stdout,Numstat,NumstatText),
+    split_string(NumstatText,"\n"," \t\r",NumstatLines),
+    exclude(==(""),NumstatLines,NumstatKept),
+    wf_diff_review_counts(NumstatKept,FileLines,Added,Deleted),
+    join_lines(FileLines,Files),
+    wf_diff_review_empty(NumstatKept,Summary,Risks,MissingTests,Range,Truncated),
+    wf_diff_review_review(NumstatKept,Repo,Range,MaxLines,Summary,Risks,MissingTests,Truncated).
+
+% Empty diffs are reported without a model call.
+wf_diff_review_empty([], "No changes between these revisions. Nothing was reviewed.",
+    "", "", _Range, false).
+wf_diff_review_empty([_|_], _Summary, _Risks, _MissingTests, _Range, _Truncated).
+
+wf_diff_review_counts([],[],0,0).
+wf_diff_review_counts([Line|Rest],[Out|Files],Added,Deleted) :-
+    (   split_string(Line,"\t","",[AddedText,DeletedText,Path])
+    ->  wf_diff_review_number(AddedText,A),
+        wf_diff_review_number(DeletedText,D),
+        format(string(Out),"~w (+~w/-~w)",[Path,A,D])
+    ;   Out=Line, A=0, D=0
+    ),
+    wf_diff_review_counts(Rest,Files,Added0,Deleted0),
+    Added is A+Added0,
+    Deleted is D+Deleted0.
+
+wf_diff_review_number("-",0) :- !.
+wf_diff_review_number(Text,N) :- number_string(N,Text).
+
+wf_diff_review_review([],_Repo,_Range,_MaxLines,_Summary,_Risks,_MissingTests,_Truncated).
+wf_diff_review_review([_|_],Repo,Range,MaxLines,Summary,Risks,MissingTests,Truncated) :-
+    atom_string(Range,RangeString),
+    exec(bash(argv:["git","-C",Repo,"diff","--unified=2",RangeString],timeoutMs:20000),Diff),
+    get_dict(exitCode,Diff,0),
+    get_dict(stdout,Diff,RawDiff),
+    split_string(RawDiff,"\n","",DiffLines),
+    length(DiffLines,LineCount),
+    (   LineCount =< MaxLines -> Shown=DiffLines, Truncated=false
+    ;   bp_first_n(DiffLines,MaxLines,Shown), Truncated=true
+    ),
+    join_lines(Shown,DiffText),
+    wf_diff_review_prompt(DiffText,Truncated,Prompt),
+    prompt(Prompt,string(Raw)),
+    split_string(Raw,"\n"," \t\r",Lines),
+    split_sections(Lines,["RISKS:","TESTS:"],[SummaryLines,RiskLines,TestLines]),
+    bp_strip_summary_label(SummaryLines,SummaryClean),
+    section_text(SummaryClean,Summary),
+    section_text(RiskLines,Risks),
+    section_text(TestLines,MissingTests).
+
+wf_diff_review_prompt(DiffText,Truncated,Prompt) :-
+    (   Truncated == true -> Note="The diff below was truncated; say that the review covers only the shown part."
+    ;   Note="The diff below is complete."
+    ),
+    format(string(Prompt),
+        "Review the code change below as a careful engineer.~n~n~w~n~nRules:~n- Use only what the diff shows; do not invent files, functions, tests or behaviour.~n- Risks: concrete failure modes or regressions, each tied to a file or hunk.~n- Tests: specific cases worth adding, including edge cases visible in the change.~n- If nothing notable is visible, write exactly: None visible in this diff.~n~nReply in exactly this format, with no other text:~nSUMMARY:~n<2-3 sentences>~nRISKS:~n- <risk or None visible in this diff.>~nTESTS:~n- <missing test or None visible in this diff.>~n~nDIFF:~n~w",
+        [Note,DiffText]).
+
+doc(wf_diff_review_run/11,"wf_diff_review_run(+Repo,+Base,+Head,+MaxLines,-Summary,-Risks,-MissingTests,-Files,-Added,-Deleted,-Truncated): diff-bounded review; no invented files or tests.").

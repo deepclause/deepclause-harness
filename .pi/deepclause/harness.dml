@@ -31,8 +31,10 @@ shell(_{
         _{name:"Broadcast message",goal:"bp_wf_broadcast_message_0",description:"Best-effort message to all live opted-in Work Agents. Each failure is reported independently; acceptance is not a reply and no automatic retries occur.",inputs:[_{name:"Message",type:"string"}],outputs:[_{name:"Report",type:"string"}]},
         _{name:"Budget portfolio (CLP)",goal:"bp_wf_budget_portfolio_0",description:"Choose the maximum-value set of items within a budget using constraint solving (mandatory items included), then explain the choice and its trade-offs.",inputs:[_{name:"Items",type:"string",description:"JSON array of {name, cost, value, mandatory?} or a workspace-relative .json path (max 20 items, integer costs/values)",default:"[\n  {\"name\": \"Import reliability\", \"cost\": 60, \"value\": 100},\n  {\"name\": \"Onboarding rewrite\", \"cost\": 50, \"value\": 90},\n  {\"name\": \"Support tooling\", \"cost\": 40, \"value\": 70},\n  {\"name\": \"Security patch\", \"cost\": 10, \"value\": 20, \"mandatory\": true}\n]"},_{name:"Budget",type:"integer",description:"Total cost limit in the same units as cost",default:100},_{name:"Currency",type:"string",description:"Optional label for the report, for example EUR",default:""}],outputs:[_{name:"Selection",type:"string",description:"Chosen items, one per line with cost and value"},_{name:"TotalCost",type:"integer",description:"Exact cost of the selection"},_{name:"TotalValue",type:"integer",description:"Maximum achievable value"},_{name:"Report",type:"string",description:"Model explanation grounded in the solver output"},_{name:"ItemsConsidered",type:"integer",description:"Items in the input"}]},
         _{name:"CSV profile",goal:"bp_wf_csv_profile_0",description:"Profile a CSV file: column types, nulls, uniqueness, numeric ranges and top values in a table, plus model observations that use only those numbers.",inputs:[_{name:"File",type:"file",description:"Workspace-relative CSV file (max 8 MiB, up to 64 columns)"},_{name:"MaxRows",type:"integer",description:"Rows used for statistics (1..50000); scanning stops there",default:1000},_{name:"TopN",type:"integer",description:"Top values per column (1..20)",default:5}],outputs:[_{name:"Report",type:"string",description:"Markdown table plus observations"},_{name:"Profile",type:"string",description:"Full profile as JSON"},_{name:"Notes",type:"string",description:"Model observations grounded in the profile"},_{name:"Rows",type:"integer",description:"Rows scanned in the file"}]},
+        _{name:"Diff review",goal:"bp_wf_diff_review_0",description:"Read a local git diff, summarise it, and list risks and missing tests using only the changed code shown.",inputs:[_{name:"Repo",type:"string",description:"Workspace-relative repository path",default:"."},_{name:"Base",type:"string",description:"Base revision or ref",default:"HEAD~1"},_{name:"Head",type:"string",description:"Head revision or ref",default:"HEAD"},_{name:"MaxLines",type:"integer",description:"Diff lines shown to the model (50..2000)",default:400}],outputs:[_{name:"Summary",type:"string",description:"What changed, grounded in the diff"},_{name:"Risks",type:"string",description:"Specific regressions or bugs to check"},_{name:"MissingTests",type:"string",description:"Concrete missing test cases"},_{name:"Files",type:"string",description:"Changed files with +/- counts"},_{name:"Added",type:"integer",description:"Lines added"},_{name:"Deleted",type:"integer",description:"Lines deleted"},_{name:"Truncated",type:"boolean",description:"True when the diff exceeded MaxLines"}]},
         _{name:"Summarize document",goal:"bp_wf_doc_summary_0",description:"Read one workspace text/Markdown file, report exact size counts, and summarize it in the requested style with key points and open questions.",inputs:[_{name:"File",type:"file",description:"Workspace-relative UTF-8 text or Markdown file (max 8 MiB)"},_{name:"Style",type:"string",description:"Audience/style hint, for example executive, engineer, bullets",default:"executive"},_{name:"MaxWords",type:"integer",description:"Target summary length in words; 0 chooses automatically",default:0}],outputs:[_{name:"Title",type:"string",description:"First heading or first line"},_{name:"Summary",type:"string",description:"Requested-style summary grounded in the file"},_{name:"KeyPoints",type:"string",description:"Bullet lines with the most important facts"},_{name:"Questions",type:"string",description:"Open questions the document does not answer"},_{name:"Words",type:"integer",description:"Exact word count"},_{name:"ReadingMinutes",type:"integer",description:"Estimated reading time at 200 words/minute"}]},
         _{name:"News feed digest",goal:"bp_wf_feed_digest_0",description:"Fetch the listed RSS/Atom feeds with bounded time/size, dedupe and date-sort their items, then write a short brief that cites the outlet and links for every claim.",inputs:[_{name:"Feeds",type:"string",description:"One http(s) RSS or Atom URL per line (max 8). Public business/tech feeds by default.",default:"https://feeds.bbci.co.uk/news/business/rss.xml\nhttps://hnrss.org/frontpage\nhttps://feeds.arstechnica.com/arstechnica/index"},_{name:"Topic",type:"string",description:"Optional case-insensitive filter; empty keeps every item",default:""},_{name:"MaxItems",type:"integer",description:"Items kept after dedupe and filtering (1..20)",default:10},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private feed hosts (LAN only)",default:false}],outputs:[_{name:"Brief",type:"string",description:"Grounded prose with outlet names and links"},_{name:"Items",type:"string",description:"Numbered items with date, outlet and URL"},_{name:"Sources",type:"string",description:"Newline-separated item URLs"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]},
+        _{name:"Release notes from git",goal:"bp_wf_git_release_notes_0",description:"Read recent commits from a local git repository and write grouped release notes that cite the actual commit subjects and short hashes.",inputs:[_{name:"Repo",type:"string",description:"Workspace-relative repository path",default:"."},_{name:"Since",type:"string",description:"Git --since expression, for example '14 days ago' or '2026-11-01'",default:"14 days ago"},_{name:"Version",type:"string",description:"Optional version heading, for example 0.1.0",default:""},_{name:"MaxCommits",type:"integer",description:"Commit limit (1..200)",default:100}],outputs:[_{name:"Notes",type:"string",description:"Grouped release notes citing commits"},_{name:"Commits",type:"string",description:"Numbered commit list with short hashes and dates"},_{name:"CommitCount",type:"integer",description:"Commits found in the range"},_{name:"Range",type:"string",description:"The range that was read"}]},
         _{name:"List receiving Agents",goal:"bp_wf_receiving_agents_0",description:"List live Work Agents with incoming messages enabled. Busy Agents remain eligible; this snapshot does not reserve delivery or reopen saved Agents.",inputs:[],outputs:[_{name:"Agents",type:"string"}]},
         _{name:"Text statistics",goal:"bp_wf_text_tools_0",description:"Count an existing UTF-8 file without modifying it.",inputs:[_{name:"File",type:"file"}],outputs:[_{name:"Report",type:"string"}]},
         _{name:"Uppercase text",goal:"bp_wf_uppercase_text_0",description:"Uppercase supplied text deterministically.",inputs:[_{name:"Text",type:"string"}],outputs:[_{name:"Upper",type:"string"}]},
@@ -272,6 +274,17 @@ bp_ok(Result) :-
     ;   get_dict(error,Result,Why) -> throw(error(result_error(Why),bp_ok/1))
     ;   throw(error(invalid_result, bp_ok/1))
     ).
+
+% First N elements. Note the argument order differs from agents.dml's
+% bp_take(N,List,Prefix); keep this name distinct to avoid shadowing it.
+bp_first_n(List,N,Prefix) :-
+    length(List,Length),
+    (   Length =< N -> Prefix=List
+    ;   bp_first_n_(List,N,Prefix)
+    ).
+bp_first_n_(_,0,[]) :- !.
+bp_first_n_([],_,[]).
+bp_first_n_([Item|Rest],N,[Item|Prefix]) :- N1 is N-1, bp_first_n_(Rest,N1,Prefix).
 
 % Catalog facts are generated at assembly; neither names nor paths come from a
 % model-provided Prolog goal. Markdown remains Markdown.
@@ -680,6 +693,81 @@ wf_csv_profile_prompt(Profile,Table,Truncated,Malformed,Prompt) :-
 
 doc(wf_csv_profile_run/7,"wf_csv_profile_run(+File,+MaxRows,+TopN,-Report,-Profile,-Notes,-Rows): exact Python profile plus grounded observations; no fabricated numbers.").
 
+% Package: diff-review
+wf_diff_review_run(Repo,Base,Head,MaxLines,Summary,Risks,MissingTests,Files,Added,Deleted,Truncated) :-
+    bp_require((string(Repo),string_length(Repo,R),R>0,R=<300),"Repo must be a short path"),
+    bp_require((sub_string(Repo,0,1,_,RepoFirst),RepoFirst\=="-"),"Repo must not start with '-'"),
+    bp_require((string(Base),string_length(Base,B),B>0,B=<120),"Base must be a short ref"),
+    bp_require((string(Head),string_length(Head,H),H>0,H=<120),"Head must be a short ref"),
+    bp_require((sub_string(Base,0,1,_,BaseFirst),BaseFirst\=="-"),"Base must not start with '-'"),
+    bp_require((sub_string(Head,0,1,_,HeadFirst),HeadFirst\=="-"),"Head must not start with '-'"),
+    bp_require((integer(MaxLines),MaxLines>=50,MaxLines=<2000),"MaxLines must be 50..2000"),
+    atomic_list_concat([Base,"..",Head],Range),
+    atom_string(Range,RangeString),
+    exec(bash(argv:["git","-C",Repo,"diff","--numstat",RangeString],timeoutMs:20000),Numstat),
+    get_dict(exitCode,Numstat,0),
+    get_dict(stdout,Numstat,NumstatText),
+    split_string(NumstatText,"\n"," \t\r",NumstatLines),
+    exclude(==(""),NumstatLines,NumstatKept),
+    wf_diff_review_counts(NumstatKept,FileLines,Added,Deleted),
+    join_lines(FileLines,Files),
+    wf_diff_review_empty(NumstatKept,Summary,Risks,MissingTests,Range,Truncated),
+    wf_diff_review_review(NumstatKept,Repo,Range,MaxLines,Summary,Risks,MissingTests,Truncated).
+
+wf_diff_review_empty([], "No changes between these revisions. Nothing was reviewed.",
+    "", "", _Range, false).
+
+wf_diff_review_empty([_|_], _Summary, _Risks, _MissingTests, _Range, _Truncated).
+
+wf_diff_review_counts([],[],0,0).
+
+wf_diff_review_counts([Line|Rest],[Out|Files],Added,Deleted) :-
+    (   split_string(Line,"\t","",[AddedText,DeletedText,Path])
+    ->  wf_diff_review_number(AddedText,A),
+        wf_diff_review_number(DeletedText,D),
+        format(string(Out),"~w (+~w/-~w)",[Path,A,D])
+    ;   Out=Line, A=0, D=0
+    ),
+    wf_diff_review_counts(Rest,Files,Added0,Deleted0),
+    Added is A+Added0,
+    Deleted is D+Deleted0.
+
+wf_diff_review_number("-",0) :- !.
+
+wf_diff_review_number(Text,N) :- number_string(N,Text).
+
+wf_diff_review_review([],_Repo,_Range,_MaxLines,_Summary,_Risks,_MissingTests,_Truncated).
+
+wf_diff_review_review([_|_],Repo,Range,MaxLines,Summary,Risks,MissingTests,Truncated) :-
+    atom_string(Range,RangeString),
+    exec(bash(argv:["git","-C",Repo,"diff","--unified=2",RangeString],timeoutMs:20000),Diff),
+    get_dict(exitCode,Diff,0),
+    get_dict(stdout,Diff,RawDiff),
+    split_string(RawDiff,"\n","",DiffLines),
+    length(DiffLines,LineCount),
+    (   LineCount =< MaxLines -> Shown=DiffLines, Truncated=false
+    ;   bp_first_n(DiffLines,MaxLines,Shown), Truncated=true
+    ),
+    join_lines(Shown,DiffText),
+    wf_diff_review_prompt(DiffText,Truncated,Prompt),
+    prompt(Prompt,string(Raw)),
+    split_string(Raw,"\n"," \t\r",Lines),
+    split_sections(Lines,["RISKS:","TESTS:"],[SummaryLines,RiskLines,TestLines]),
+    bp_strip_summary_label(SummaryLines,SummaryClean),
+    section_text(SummaryClean,Summary),
+    section_text(RiskLines,Risks),
+    section_text(TestLines,MissingTests).
+
+wf_diff_review_prompt(DiffText,Truncated,Prompt) :-
+    (   Truncated == true -> Note="The diff below was truncated; say that the review covers only the shown part."
+    ;   Note="The diff below is complete."
+    ),
+    format(string(Prompt),
+        "Review the code change below as a careful engineer.~n~n~w~n~nRules:~n- Use only what the diff shows; do not invent files, functions, tests or behaviour.~n- Risks: concrete failure modes or regressions, each tied to a file or hunk.~n- Tests: specific cases worth adding, including edge cases visible in the change.~n- If nothing notable is visible, write exactly: None visible in this diff.~n~nReply in exactly this format, with no other text:~nSUMMARY:~n<2-3 sentences>~nRISKS:~n- <risk or None visible in this diff.>~nTESTS:~n- <missing test or None visible in this diff.>~n~nDIFF:~n~w",
+        [Note,DiffText]).
+
+doc(wf_diff_review_run/11,"wf_diff_review_run(+Repo,+Base,+Head,+MaxLines,-Summary,-Risks,-MissingTests,-Files,-Added,-Deleted,-Truncated): diff-bounded review; no invented files or tests.").
+
 % Package: doc-summary
 script_file(wf_doc_summary_docs,".pi/deepclause/scripts/docs.py").
 
@@ -882,6 +970,72 @@ wf_feed_digest_evidence([Item|Rest],N,[Line|Lines]) :-
 
 doc(wf_feed_digest/8,"wf_feed_digest_run(+Feeds,+Topic,+MaxItems,+AllowPrivate,-Brief,-Items,-Sources,-FetchedAt): bounded RSS/Atom retrieval, dedupe, date sort and a brief that cites the retrieved items.").
 
+% Package: git-release-notes
+wf_git_release_notes_run(Repo,Since,Version,MaxCommits,Notes,Commits,CommitCount,Range) :-
+    bp_require((string(Repo),string_length(Repo,R),R>0,R=<300),"Repo must be a short path"),
+    bp_require((sub_string(Repo,0,1,_,First), First\=="-"),"Repo must not start with '-'"),
+    bp_require((string(Since),string_length(Since,S),S>0,S=<80),"Since must be a short git --since expression"),
+    bp_require((sub_string(Since,0,1,_,SFirst), SFirst\=="-"),"Since must not start with '-'"),
+    bp_require((string(Version),string_length(Version,V),V=<60),"Version must be at most 60 characters"),
+    bp_require((integer(MaxCommits),MaxCommits>=1,MaxCommits=<200),"MaxCommits must be 1..200"),
+    number_string(MaxCommits,MaxText),
+    format(string(GitRange),"since ~w",[Since]),
+    Range=GitRange,
+    wf_git_release_notes_log(Repo,Since,MaxText,LogResult),
+    get_dict(exitCode,LogResult,0),
+    get_dict(stdout,LogResult,RawLog),
+    split_string(RawLog,"\n"," \t\r",LogLines),
+    exclude(==(""),LogLines,CommitLines),
+    length(CommitLines,CommitCount),
+    wf_git_release_notes_listing(CommitLines,Commits),
+    wf_git_release_notes_notes(CommitLines,Version,GitRange,Notes).
+
+wf_git_release_notes_log(Repo,Since,MaxText,Result) :-
+    atomic_list_concat(["--max-count=",MaxText],MaxArg),
+    atom_string(MaxArg,MaxString),
+    atomic_list_concat(["--since=",Since],SinceArg),
+    atom_string(SinceArg,SinceString),
+    exec(bash(argv:["git","-C",Repo,"log","--no-merges","--date=short",
+        "--pretty=format:%h%x09%ad%x09%s",MaxString,SinceString],timeoutMs:20000),Result).
+
+wf_git_release_notes_notes([],_Version,_Range,"No commits matched this range. Nothing was written from model knowledge.").
+
+wf_git_release_notes_notes(CommitLines,Version,GitRange,Notes) :-
+    CommitLines\==[],
+    wf_git_release_notes_prompt(CommitLines,Version,GitRange,Prompt),
+    prompt(Prompt,string(Raw)),
+    bp_trim_lines(Raw,Notes).
+
+wf_git_release_notes_listing([], "").
+
+wf_git_release_notes_listing(CommitLines,Text) :-
+    CommitLines\==[],
+    wf_git_release_notes_numbered(CommitLines,1,Lines),
+    join_lines(Lines,Text).
+
+wf_git_release_notes_numbered([],_,[]).
+
+wf_git_release_notes_numbered([Line|Rest],N,[Out|Lines]) :-
+    (   split_string(Line,"\t"," \t",[Hash,Date,Subject])
+    ->  format(string(Out),"~w. ~w (~w) ~w",[N,Hash,Date,Subject])
+    ;   format(string(Out),"~w. ~w",[N,Line])
+    ),
+    N1 is N+1,
+    wf_git_release_notes_numbered(Rest,N1,Lines).
+
+wf_git_release_notes_prompt(CommitLines,Version,GitRange,Prompt) :-
+    wf_git_release_notes_numbered(CommitLines,1,Lines),
+    bp_first_n(Lines,200,Bounded),
+    join_lines(Bounded,Evidence),
+    (   Version == "" -> Heading=""
+    ;   format(string(Heading)," for version ~w",[Version])
+    ),
+    format(string(Prompt),
+        "Write release notes~w from the commit list below (~w).~n~nRules:~n- Use only commits in the list; do not invent features, dates, fixes, authors or issue numbers.~n- Group bullets under Added, Changed, Fixed and Other; omit empty groups.~n- One bullet per commit or one bullet for a clearly related group; include the short hash in parentheses.~n- Mention a breaking change only when a subject says so.~n- Keep it short and concrete; no marketing language.~n~nCOMMITS:~n~w",
+        [Heading,GitRange,Evidence]).
+
+doc(wf_git_release_notes_run/8,"wf_git_release_notes_run(+Repo,+Since,+Version,+MaxCommits,-Notes,-Commits,-CommitCount,-Range): git history only; no invented changes.").
+
 % Package: receiving-agents
 wf_receiving_agents_list(Agents) :- bp_receiving_agents(Agents).
 
@@ -976,6 +1130,14 @@ bp_skill_auto("csv-profile").
 
 script_file(bp_skill_csv_profile,".pi/deepclause/skills/csv-profile/SKILL.md").
 
+script_file(bp_bundle_diff_review,".pi/deepclause/skills/diff-review/workflow.dml").
+
+bp_skill("diff-review","Review a local git diff for risks and missing tests using only the shown change.",".pi/deepclause/skills/diff-review/SKILL.md",".pi/deepclause/skills/diff-review","fb14d7a3c9f146ccd325007c4fa2bb94cfd305f1aa1aca5b6eb9a04167580317",["Diff review"]).
+
+bp_skill_auto("diff-review").
+
+script_file(bp_skill_diff_review,".pi/deepclause/skills/diff-review/SKILL.md").
+
 script_file(bp_bundle_doc_summary,".pi/deepclause/skills/doc-summary/workflow.dml").
 
 bp_skill("doc-summary","Summarize a workspace document with exact word counts, key points and open questions.",".pi/deepclause/skills/doc-summary/SKILL.md",".pi/deepclause/skills/doc-summary","5ba678ec10e4e58fe73018b746b546347d707f3c75e58ec6b81634089c0cb938",["Summarize document"]).
@@ -991,6 +1153,14 @@ bp_skill("feed-digest","Fetch explicit RSS/Atom feeds, dedupe and date-sort thei
 bp_skill_auto("feed-digest").
 
 script_file(bp_skill_feed_digest,".pi/deepclause/skills/feed-digest/SKILL.md").
+
+script_file(bp_bundle_git_release_notes,".pi/deepclause/skills/git-release-notes/workflow.dml").
+
+bp_skill("git-release-notes","Write release notes from a local repository's commit history.",".pi/deepclause/skills/git-release-notes/SKILL.md",".pi/deepclause/skills/git-release-notes","200a93cbe895fae17f472c36de86b0abde5607bb0aa0e80b1559c5ebaf7f4fcb",["Release notes from git"]).
+
+bp_skill_auto("git-release-notes").
+
+script_file(bp_skill_git_release_notes,".pi/deepclause/skills/git-release-notes/SKILL.md").
 
 script_file(bp_bundle_receiving_agents,".pi/deepclause/skills/receiving-agents/workflow.dml").
 
@@ -1050,6 +1220,12 @@ bp_entry("CSV profile",bp_wf_csv_profile_0,[_{name:"File",type:"file",descriptio
 
 bp_execute_workflow("CSV profile",Values,Result) :- bp_require(bp_input_values([_{name:"File",type:"file",description:"Workspace-relative CSV file (max 8 MiB, up to 64 columns)"},_{name:"MaxRows",type:"integer",description:"Rows used for statistics (1..50000); scanning stops there",default:1000},_{name:"TopN",type:"integer",description:"Top values per column (1..20)",default:5}],Values,[A0,A1,A2]),"Workflow input validation failed"),bp_require(bp_wf_csv_profile_0(A0,A1,A2,A3,A4,A5,A6),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Report",type:"string",description:"Markdown table plus observations"},_{name:"Profile",type:"string",description:"Full profile as JSON"},_{name:"Notes",type:"string",description:"Model observations grounded in the profile"},_{name:"Rows",type:"integer",description:"Rows scanned in the file"}],[A3,A4,A5,A6],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
 
+bp_wf_diff_review_0(A0,A1,A2,A3,A4,A5,A6,A7,A8,A9,A10) :- bp_authorize(workflow,"Diff review"),wf_diff_review_run(A0,A1,A2,A3,A4,A5,A6,A7,A8,A9,A10).
+
+bp_entry("Diff review",bp_wf_diff_review_0,[_{name:"Repo",type:"string",description:"Workspace-relative repository path",default:"."},_{name:"Base",type:"string",description:"Base revision or ref",default:"HEAD~1"},_{name:"Head",type:"string",description:"Head revision or ref",default:"HEAD"},_{name:"MaxLines",type:"integer",description:"Diff lines shown to the model (50..2000)",default:400}],[_{name:"Summary",type:"string",description:"What changed, grounded in the diff"},_{name:"Risks",type:"string",description:"Specific regressions or bugs to check"},_{name:"MissingTests",type:"string",description:"Concrete missing test cases"},_{name:"Files",type:"string",description:"Changed files with +/- counts"},_{name:"Added",type:"integer",description:"Lines added"},_{name:"Deleted",type:"integer",description:"Lines deleted"},_{name:"Truncated",type:"boolean",description:"True when the diff exceeded MaxLines"}]).
+
+bp_execute_workflow("Diff review",Values,Result) :- bp_require(bp_input_values([_{name:"Repo",type:"string",description:"Workspace-relative repository path",default:"."},_{name:"Base",type:"string",description:"Base revision or ref",default:"HEAD~1"},_{name:"Head",type:"string",description:"Head revision or ref",default:"HEAD"},_{name:"MaxLines",type:"integer",description:"Diff lines shown to the model (50..2000)",default:400}],Values,[A0,A1,A2,A3]),"Workflow input validation failed"),bp_require(bp_wf_diff_review_0(A0,A1,A2,A3,A4,A5,A6,A7,A8,A9,A10),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Summary",type:"string",description:"What changed, grounded in the diff"},_{name:"Risks",type:"string",description:"Specific regressions or bugs to check"},_{name:"MissingTests",type:"string",description:"Concrete missing test cases"},_{name:"Files",type:"string",description:"Changed files with +/- counts"},_{name:"Added",type:"integer",description:"Lines added"},_{name:"Deleted",type:"integer",description:"Lines deleted"},_{name:"Truncated",type:"boolean",description:"True when the diff exceeded MaxLines"}],[A4,A5,A6,A7,A8,A9,A10],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
+
 bp_wf_doc_summary_0(A0,A1,A2,A3,A4,A5,A6,A7,A8) :- bp_authorize(workflow,"Summarize document"),wf_doc_summary_run(A0,A1,A2,A3,A4,A5,A6,A7,A8).
 
 bp_entry("Summarize document",bp_wf_doc_summary_0,[_{name:"File",type:"file",description:"Workspace-relative UTF-8 text or Markdown file (max 8 MiB)"},_{name:"Style",type:"string",description:"Audience/style hint, for example executive, engineer, bullets",default:"executive"},_{name:"MaxWords",type:"integer",description:"Target summary length in words; 0 chooses automatically",default:0}],[_{name:"Title",type:"string",description:"First heading or first line"},_{name:"Summary",type:"string",description:"Requested-style summary grounded in the file"},_{name:"KeyPoints",type:"string",description:"Bullet lines with the most important facts"},_{name:"Questions",type:"string",description:"Open questions the document does not answer"},_{name:"Words",type:"integer",description:"Exact word count"},_{name:"ReadingMinutes",type:"integer",description:"Estimated reading time at 200 words/minute"}]).
@@ -1061,6 +1237,12 @@ bp_wf_feed_digest_0(A0,A1,A2,A3,A4,A5,A6,A7) :- bp_authorize(workflow,"News feed
 bp_entry("News feed digest",bp_wf_feed_digest_0,[_{name:"Feeds",type:"string",description:"One http(s) RSS or Atom URL per line (max 8). Public business/tech feeds by default.",default:"https://feeds.bbci.co.uk/news/business/rss.xml\nhttps://hnrss.org/frontpage\nhttps://feeds.arstechnica.com/arstechnica/index"},_{name:"Topic",type:"string",description:"Optional case-insensitive filter; empty keeps every item",default:""},_{name:"MaxItems",type:"integer",description:"Items kept after dedupe and filtering (1..20)",default:10},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private feed hosts (LAN only)",default:false}],[_{name:"Brief",type:"string",description:"Grounded prose with outlet names and links"},_{name:"Items",type:"string",description:"Numbered items with date, outlet and URL"},_{name:"Sources",type:"string",description:"Newline-separated item URLs"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]).
 
 bp_execute_workflow("News feed digest",Values,Result) :- bp_require(bp_input_values([_{name:"Feeds",type:"string",description:"One http(s) RSS or Atom URL per line (max 8). Public business/tech feeds by default.",default:"https://feeds.bbci.co.uk/news/business/rss.xml\nhttps://hnrss.org/frontpage\nhttps://feeds.arstechnica.com/arstechnica/index"},_{name:"Topic",type:"string",description:"Optional case-insensitive filter; empty keeps every item",default:""},_{name:"MaxItems",type:"integer",description:"Items kept after dedupe and filtering (1..20)",default:10},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private feed hosts (LAN only)",default:false}],Values,[A0,A1,A2,A3]),"Workflow input validation failed"),bp_require(bp_wf_feed_digest_0(A0,A1,A2,A3,A4,A5,A6,A7),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Brief",type:"string",description:"Grounded prose with outlet names and links"},_{name:"Items",type:"string",description:"Numbered items with date, outlet and URL"},_{name:"Sources",type:"string",description:"Newline-separated item URLs"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}],[A4,A5,A6,A7],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
+
+bp_wf_git_release_notes_0(A0,A1,A2,A3,A4,A5,A6,A7) :- bp_authorize(workflow,"Release notes from git"),wf_git_release_notes_run(A0,A1,A2,A3,A4,A5,A6,A7).
+
+bp_entry("Release notes from git",bp_wf_git_release_notes_0,[_{name:"Repo",type:"string",description:"Workspace-relative repository path",default:"."},_{name:"Since",type:"string",description:"Git --since expression, for example '14 days ago' or '2026-11-01'",default:"14 days ago"},_{name:"Version",type:"string",description:"Optional version heading, for example 0.1.0",default:""},_{name:"MaxCommits",type:"integer",description:"Commit limit (1..200)",default:100}],[_{name:"Notes",type:"string",description:"Grouped release notes citing commits"},_{name:"Commits",type:"string",description:"Numbered commit list with short hashes and dates"},_{name:"CommitCount",type:"integer",description:"Commits found in the range"},_{name:"Range",type:"string",description:"The range that was read"}]).
+
+bp_execute_workflow("Release notes from git",Values,Result) :- bp_require(bp_input_values([_{name:"Repo",type:"string",description:"Workspace-relative repository path",default:"."},_{name:"Since",type:"string",description:"Git --since expression, for example '14 days ago' or '2026-11-01'",default:"14 days ago"},_{name:"Version",type:"string",description:"Optional version heading, for example 0.1.0",default:""},_{name:"MaxCommits",type:"integer",description:"Commit limit (1..200)",default:100}],Values,[A0,A1,A2,A3]),"Workflow input validation failed"),bp_require(bp_wf_git_release_notes_0(A0,A1,A2,A3,A4,A5,A6,A7),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Notes",type:"string",description:"Grouped release notes citing commits"},_{name:"Commits",type:"string",description:"Numbered commit list with short hashes and dates"},_{name:"CommitCount",type:"integer",description:"Commits found in the range"},_{name:"Range",type:"string",description:"The range that was read"}],[A4,A5,A6,A7],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
 
 bp_wf_receiving_agents_0(A0) :- bp_authorize(workflow,"List receiving Agents"),wf_receiving_agents_list(A0).
 

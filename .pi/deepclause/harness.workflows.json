@@ -1,7 +1,7 @@
 {
   "v": 1,
   "generatedBy": "deepclause-harness",
-  "harnessSha256": "16f75522498ee09206a3955ab330d753acc700fe0a255b293de7cc17553b6eb8",
+  "harnessSha256": "58e7dd9a1098cc344130fe6943390c30ef994c3b7818262843c4c5aed02f017a",
   "workflows": [
     {
       "name": "Extract actions and decisions",
@@ -17,7 +17,7 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -38,7 +38,7 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -59,7 +59,7 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -85,7 +85,7 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -111,7 +111,28 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Diff review",
+      "source": {
+        "path": ".pi/deepclause/skills/diff-review/workflow.dml",
+        "sha256": "63fc51a2da96e779973e73128f2b1827cbfc96a51db529814217a39330e5e275"
+      },
+      "assets": [],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -137,7 +158,7 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -163,7 +184,28 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Release notes from git",
+      "source": {
+        "path": ".pi/deepclause/skills/git-release-notes/workflow.dml",
+        "sha256": "d89fe3804a86a9e041429aa65e92f62794f44fe90a6108a1188de1fec8e97fc6"
+      },
+      "assets": [],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -184,7 +226,7 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -214,7 +256,7 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -235,7 +277,7 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -261,7 +303,7 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "sha256": "2f90f2a162891e453c57a34ee2ad7c19137c66231c5f574fdf80161b05c2a110",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",

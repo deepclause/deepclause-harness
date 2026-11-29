@@ -357,11 +357,51 @@ def package_code(source: str, prefix: str) -> tuple[str, list[dict]]:
     return "\n".join(bodies), entries
 
 
+def first_argument(term: str) -> str | None:
+    """The first argument's atom when the head starts with a literal atom."""
+    match = re.match(r"[a-z][A-Za-z0-9_]*\s*\(\s*([^,()\s]+)", term)
+    if not match:
+        return None
+    value = match.group(1)
+    return value if re.fullmatch(r"[a-z][A-Za-z0-9_]*", value) else None
+
+
+def assert_unique_library_predicates(template: str, sections: list[tuple[str, str]]) -> None:
+    """A predicate defined in two trusted library files silently merges clauses.
+
+    That is how a helper named like an existing one (same name/arity, different
+    argument order) can break the coordinator without any syntax error. A
+    deliberate dispatch on a literal first argument (bp_launch(agent, ...) in one
+    file, bp_launch(watch, ...) in another) stays allowed.
+    """
+    owners: dict[tuple[str, int], tuple[str, str | None]] = {}
+    for name, source in sections:
+        seen: set[tuple[str, int]] = set()
+        for term in terms(source):
+            if term.startswith(":-"):
+                continue
+            signature = head_signature(term)
+            if signature in seen:
+                continue
+            seen.add(signature)
+            kind = first_argument(term)
+            if signature in owners:
+                other_name, other_kind = owners[signature]
+                if kind is not None and other_kind is not None and kind != other_kind:
+                    continue  # deliberate dispatch on the first argument
+                raise ValueError(
+                    f"Predicate {signature[0]}/{signature[1]} is defined in both "
+                    f"{other_name} and {name}; rename one to avoid merged clauses")
+            owners[signature] = (name, kind)
+
+
 def assemble() -> str:
     template = text_file(BASE / "agent.dml")
     if template.count("% @workflow-entries@") != 1:
         raise ValueError("Expected one workflow-entries marker in agent.dml")
-    sections = [text_file(BASE / "lib" / f"{name}.dml") for name in LIBRARIES]
+    library_sources = [(f"lib/{name}.dml", text_file(BASE / "lib" / f"{name}.dml")) for name in LIBRARIES]
+    assert_unique_library_predicates(template, [("agent.dml", template), *library_sources])
+    sections = [source for _name, source in library_sources]
     catalog, interfaces, wrappers, names = [], [], [], set()
     roots = BASE / "skills"
     for directory in sorted(roots.iterdir()):

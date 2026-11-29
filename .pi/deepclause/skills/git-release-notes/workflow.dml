@@ -1,0 +1,82 @@
+% Release notes from the repository's own history. Git supplies the commits; the
+% model groups and words them, and may not invent changes.
+workflow(_{
+    name:"Release notes from git",
+    goal:"wf_git_release_notes_run",
+    description:"Read recent commits from a local git repository and write grouped release notes that cite the actual commit subjects and short hashes.",
+    inputs:[
+        _{name:"Repo",type:string,description:"Workspace-relative repository path",default:"."},
+        _{name:"Since",type:string,description:"Git --since expression, for example '14 days ago' or '2026-11-01'",default:"14 days ago"},
+        _{name:"Version",type:string,description:"Optional version heading, for example 0.1.0",default:""},
+        _{name:"MaxCommits",type:integer,description:"Commit limit (1..200)",default:100}
+    ],
+    outputs:[
+        _{name:"Notes",type:string,description:"Grouped release notes citing commits"},
+        _{name:"Commits",type:string,description:"Numbered commit list with short hashes and dates"},
+        _{name:"CommitCount",type:integer,description:"Commits found in the range"},
+        _{name:"Range",type:string,description:"The range that was read"}
+    ]
+}).
+
+wf_git_release_notes_run(Repo,Since,Version,MaxCommits,Notes,Commits,CommitCount,Range) :-
+    bp_require((string(Repo),string_length(Repo,R),R>0,R=<300),"Repo must be a short path"),
+    bp_require((sub_string(Repo,0,1,_,First), First\=="-"),"Repo must not start with '-'"),
+    bp_require((string(Since),string_length(Since,S),S>0,S=<80),"Since must be a short git --since expression"),
+    bp_require((sub_string(Since,0,1,_,SFirst), SFirst\=="-"),"Since must not start with '-'"),
+    bp_require((string(Version),string_length(Version,V),V=<60),"Version must be at most 60 characters"),
+    bp_require((integer(MaxCommits),MaxCommits>=1,MaxCommits=<200),"MaxCommits must be 1..200"),
+    number_string(MaxCommits,MaxText),
+    format(string(GitRange),"since ~w",[Since]),
+    Range=GitRange,
+    wf_git_release_notes_log(Repo,Since,MaxText,LogResult),
+    get_dict(exitCode,LogResult,0),
+    get_dict(stdout,LogResult,RawLog),
+    split_string(RawLog,"\n"," \t\r",LogLines),
+    exclude(==(""),LogLines,CommitLines),
+    length(CommitLines,CommitCount),
+    wf_git_release_notes_listing(CommitLines,Commits),
+    wf_git_release_notes_notes(CommitLines,Version,GitRange,Notes).
+
+wf_git_release_notes_log(Repo,Since,MaxText,Result) :-
+    atomic_list_concat(["--max-count=",MaxText],MaxArg),
+    atom_string(MaxArg,MaxString),
+    atomic_list_concat(["--since=",Since],SinceArg),
+    atom_string(SinceArg,SinceString),
+    exec(bash(argv:["git","-C",Repo,"log","--no-merges","--date=short",
+        "--pretty=format:%h%x09%ad%x09%s",MaxString,SinceString],timeoutMs:20000),Result).
+
+% No commits is a real result: say so and skip the model entirely.
+wf_git_release_notes_notes([],_Version,_Range,"No commits matched this range. Nothing was written from model knowledge.").
+wf_git_release_notes_notes(CommitLines,Version,GitRange,Notes) :-
+    CommitLines\==[],
+    wf_git_release_notes_prompt(CommitLines,Version,GitRange,Prompt),
+    prompt(Prompt,string(Raw)),
+    bp_trim_lines(Raw,Notes).
+
+wf_git_release_notes_listing([], "").
+wf_git_release_notes_listing(CommitLines,Text) :-
+    CommitLines\==[],
+    wf_git_release_notes_numbered(CommitLines,1,Lines),
+    join_lines(Lines,Text).
+
+wf_git_release_notes_numbered([],_,[]).
+wf_git_release_notes_numbered([Line|Rest],N,[Out|Lines]) :-
+    (   split_string(Line,"\t"," \t",[Hash,Date,Subject])
+    ->  format(string(Out),"~w. ~w (~w) ~w",[N,Hash,Date,Subject])
+    ;   format(string(Out),"~w. ~w",[N,Line])
+    ),
+    N1 is N+1,
+    wf_git_release_notes_numbered(Rest,N1,Lines).
+
+wf_git_release_notes_prompt(CommitLines,Version,GitRange,Prompt) :-
+    wf_git_release_notes_numbered(CommitLines,1,Lines),
+    bp_first_n(Lines,200,Bounded),
+    join_lines(Bounded,Evidence),
+    (   Version == "" -> Heading=""
+    ;   format(string(Heading)," for version ~w",[Version])
+    ),
+    format(string(Prompt),
+        "Write release notes~w from the commit list below (~w).~n~nRules:~n- Use only commits in the list; do not invent features, dates, fixes, authors or issue numbers.~n- Group bullets under Added, Changed, Fixed and Other; omit empty groups.~n- One bullet per commit or one bullet for a clearly related group; include the short hash in parentheses.~n- Mention a breaking change only when a subject says so.~n- Keep it short and concrete; no marketing language.~n~nCOMMITS:~n~w",
+        [Heading,GitRange,Evidence]).
+
+doc(wf_git_release_notes_run/8,"wf_git_release_notes_run(+Repo,+Since,+Version,+MaxCommits,-Notes,-Commits,-CommitCount,-Range): git history only; no invented changes.").

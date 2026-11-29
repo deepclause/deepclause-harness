@@ -215,3 +215,14 @@ bp_ok(Result) :-
     ;   get_dict(error,Result,Why) -> throw(error(result_error(Why),bp_ok/1))
     ;   throw(error(invalid_result, bp_ok/1))
     ).
+
+% First N elements. Note the argument order differs from agents.dml's
+% bp_take(N,List,Prefix); keep this name distinct to avoid shadowing it.
+bp_first_n(List,N,Prefix) :-
+    length(List,Length),
+    (   Length =< N -> Prefix=List
+    ;   bp_first_n_(List,N,Prefix)
+    ).
+bp_first_n_(_,0,[]) :- !.
+bp_first_n_([],_,[]).
+bp_first_n_([Item|Rest],N,[Item|Prefix]) :- N1 is N-1, bp_first_n_(Rest,N1,Prefix).

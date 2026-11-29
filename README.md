@@ -70,7 +70,7 @@ reported as a failure, never replaced with model knowledge.
 - Selected Markdown instructions explicitly supplied to workers; no automatic parent-transcript inheritance.
 - Durable SDK inbox delivery while serve is alive, including with no browser/SSE connection.
 - Deterministic file watches and explicitly requested, finite model schedules.
-- Eleven bundled workflows (typed inputs, descriptions and tests). Run them from
+- Thirteen bundled workflows (typed inputs, descriptions and tests). Run them from
   the sidebar or the CLI; the first six need no network:
 
   | Workflow | What it does |
@@ -79,6 +79,8 @@ reported as a failure, never replaced with model knowledge.
   | **Extract actions and decisions** | Explicit actions, decisions and open questions only; no invented owners or dates. |
   | **CSV profile** | Exact column statistics and a Markdown table from Python, plus model observations that may use only those numbers. |
   | **Budget portfolio (CLP)** | `clpfd` solves the maximum-value selection under a budget (mandatory items included); the model explains it. |
+  | **Release notes from git** | Commits from a local repository, grouped into grounded release notes with short hashes. |
+  | **Diff review** | Bounded git diff review with exact line counts, risks and missing tests. |
   | **Text statistics** | Exact byte/character/line/word counts. |
   | **Uppercase text** | The smallest authoring template. |
   | **Summarize web page** | One bounded `http(s)` fetch, then a source-grounded summary and key points. |
