@@ -1,0 +1,66 @@
+% Network example: one bounded page fetch, readable text, then a grounded summary.
+% Requires the deployment's network permission (serve: --sandbox --allow-network).
+workflow(_{
+    name:"Summarize web page",
+    goal:"wf_web_summary_run",
+    description:"Fetch one public http(s) page with bounded size/time, extract readable text, and summarize it using only that page. Reports failures instead of guessing.",
+    inputs:[
+        _{name:"URL",type:string,description:"Absolute http(s) URL, for example https://en.wikipedia.org/wiki/Prolog"},
+        _{name:"Question",type:string,description:"Optional focus; empty means a general summary",default:""},
+        _{name:"AllowPrivate",type:boolean,description:"Allow loopback/private hosts (LAN only; this widens SSRF exposure)",default:false}
+    ],
+    outputs:[
+        _{name:"Title",type:string,description:"Page title as retrieved"},
+        _{name:"Summary",type:string,description:"2-4 sentences grounded in the page"},
+        _{name:"KeyPoints",type:string,description:"Up to 5 bullet lines"},
+        _{name:"Source",type:string,description:"Final URL after redirects"},
+        _{name:"FetchedAt",type:string,description:"UTC retrieval time"}
+    ]
+}).
+
+script_file(wf_web_summary_net,".pi/deepclause/scripts/net.py").
+
+wf_web_summary_run(URL,Question,AllowPrivate,Title,Summary,KeyPoints,Source,FetchedAt) :-
+    bp_require((string(URL),string_length(URL,N),N>8,N=<2048),"URL must be 8..2048 characters"),
+    bp_require((sub_string(URL,0,7,_, "http://") ; sub_string(URL,0,8,_, "https://")),"URL must start with http:// or https://"),
+    bp_authorize(network,URL),
+    bp_net_flags(AllowPrivate,Flags),
+    bp_run_script_timed(wf_web_summary_net,["fetch",URL,"--max-bytes","1500000","--timeout","20"|Flags],45000,Fetched),
+    (   get_dict(ok,Fetched,true)
+    ->  true
+    ;   get_dict(error,Fetched,Why),
+        throw(error(network_fetch_failed(URL),Why))
+    ),
+    get_dict(status,Fetched,Status),
+    bp_require((integer(Status),Status>=200,Status<300),"page returned HTTP status other than 2xx"),
+    get_dict(text,Fetched,PageText),
+    string_length(PageText,Chars),
+    bp_require(Chars>200,"page had too little readable text to summarize"),
+    bp_bounded(PageText,14000,Bounded),
+    bp_safe_text(Bounded,Text),
+    get_dict(finalUrl,Fetched,Source),
+    get_dict(title,Fetched,PageTitle),
+    wf_web_summary_prompt(URL,Question,Text,Prompt),
+    prompt(Prompt,string(Raw)),
+    split_string(Raw,"\n"," \t\r",Lines),
+    split_marked(Lines,AllSummaryLines,PointLines),
+    bp_strip_summary_label(AllSummaryLines,SummaryLines),
+    join_lines(SummaryLines,Summary0),
+    join_lines(PointLines,Points0),
+    bp_trim_lines(Summary0,Summary),
+    bp_trim_lines(Points0,KeyPoints),
+    bp_now_utc(FetchedAt),
+    (   PageTitle == "" -> Title=Source
+    ;   Title=PageTitle
+    ).
+
+wf_web_summary_prompt(URL,Question,Text,Prompt) :-
+    (   Question == ""
+    ->  Focus="A general audience summary."
+    ;   format(string(Focus),"Focus on this question: ~w",[Question])
+    ),
+    format(string(Prompt),
+        "You are summarizing ONE web page for a busy professional. ~w~n~nUse only facts present in the page text below. Do not add outside knowledge, numbers, dates, quotes or links. If the focus question is not answered by the page, say that plainly.~n~nPage: ~w~n~nReply in exactly this format, with no other text:~nSUMMARY:~n<2-4 sentences>~nPOINTS:~n- <key point>~n- <key point>~n- <key point>~n~nPAGE TEXT:~n~w",
+        [Focus,URL,Text]).
+
+doc(wf_web_summary/8,"wf_web_summary_run(+URL,+Question,+AllowPrivate,-Title,-Summary,-KeyPoints,-Source,-FetchedAt): one bounded fetch then a grounded summary; no search connector, no fallback content.").

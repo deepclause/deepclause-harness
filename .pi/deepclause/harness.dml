@@ -28,9 +28,11 @@ shell(_{
     workflows:[
         _{name:"Send Agent message",goal:"bp_wf_agent_messaging_0",description:"Send data to an exact Agent name or ID with incoming messages enabled. No default recipient or broadcast.",inputs:[_{name:"Agent",type:"string"},_{name:"Message",type:"string"}],outputs:[_{name:"Receipt",type:"string"}]},
         _{name:"Broadcast message",goal:"bp_wf_broadcast_message_0",description:"Best-effort message to all live opted-in Work Agents. Each failure is reported independently; acceptance is not a reply and no automatic retries occur.",inputs:[_{name:"Message",type:"string"}],outputs:[_{name:"Report",type:"string"}]},
+        _{name:"News feed digest",goal:"bp_wf_feed_digest_0",description:"Fetch the listed RSS/Atom feeds with bounded time/size, dedupe and date-sort their items, then write a short brief that cites the outlet and links for every claim.",inputs:[_{name:"Feeds",type:"string",description:"One http(s) RSS or Atom URL per line (max 8). Public business/tech feeds by default.",default:"https://feeds.bbci.co.uk/news/business/rss.xml\nhttps://hnrss.org/frontpage\nhttps://feeds.arstechnica.com/arstechnica/index"},_{name:"Topic",type:"string",description:"Optional case-insensitive filter; empty keeps every item",default:""},_{name:"MaxItems",type:"integer",description:"Items kept after dedupe and filtering (1..20)",default:10},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private feed hosts (LAN only)",default:false}],outputs:[_{name:"Brief",type:"string",description:"Grounded prose with outlet names and links"},_{name:"Items",type:"string",description:"Numbered items with date, outlet and URL"},_{name:"Sources",type:"string",description:"Newline-separated item URLs"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]},
         _{name:"List receiving Agents",goal:"bp_wf_receiving_agents_0",description:"List live Work Agents with incoming messages enabled. Busy Agents remain eligible; this snapshot does not reserve delivery or reopen saved Agents.",inputs:[],outputs:[_{name:"Agents",type:"string"}]},
         _{name:"Text statistics",goal:"bp_wf_text_tools_0",description:"Count an existing UTF-8 file without modifying it.",inputs:[_{name:"File",type:"file"}],outputs:[_{name:"Report",type:"string"}]},
-        _{name:"Uppercase text",goal:"bp_wf_uppercase_text_0",description:"Uppercase supplied text deterministically.",inputs:[_{name:"Text",type:"string"}],outputs:[_{name:"Upper",type:"string"}]}
+        _{name:"Uppercase text",goal:"bp_wf_uppercase_text_0",description:"Uppercase supplied text deterministically.",inputs:[_{name:"Text",type:"string"}],outputs:[_{name:"Upper",type:"string"}]},
+        _{name:"Summarize web page",goal:"bp_wf_web_summary_0",description:"Fetch one public http(s) page with bounded size/time, extract readable text, and summarize it using only that page. Reports failures instead of guessing.",inputs:[_{name:"URL",type:"string",description:"Absolute http(s) URL, for example https://en.wikipedia.org/wiki/Prolog"},_{name:"Question",type:"string",description:"Optional focus; empty means a general summary",default:""},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private hosts (LAN only; this widens SSRF exposure)",default:false}],outputs:[_{name:"Title",type:"string",description:"Page title as retrieved"},_{name:"Summary",type:"string",description:"2-4 sentences grounded in the page"},_{name:"KeyPoints",type:"string",description:"Up to 5 bullet lines"},_{name:"Source",type:"string",description:"Final URL after redirects"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]}
     ]
 }).
 
@@ -58,6 +60,7 @@ bp_policy(watch,_,allow).
 bp_policy(schedule,_,allow).
 bp_policy(workflow,_,allow).
 bp_policy(message,_,allow).
+bp_policy(network,_,allow).
 
 bp_authorize(Operation,Subject) :-
     ( once(bp_policy(Operation,Subject,Decision)) -> true
@@ -94,6 +97,26 @@ bp_run_script_path(Path,Args,Value) :-
     ( get_dict(exitCode,Result,0)
     -> get_dict(stdout,Result,JSON),atom_json_dict(JSON,Value,[])
     ; get_dict(stderr,Result,Error),throw(error(script_failed(Path,Error),bp_run_script_path/3)) ).
+
+% Scripts that legitimately need longer than bp_run_script_path's 15s (network
+% fetches, bounded to 45s). Keep this list explicit: it is a policy widening.
+bp_run_script_timed(Name,Args,TimeoutMs,Value) :-
+    bp_require((integer(TimeoutMs),TimeoutMs>=1000,TimeoutMs=<45000),"timeout_ms must be 1000..45000"),
+    bp_require((is_list(Args),length(Args,N),N=<24),"script arguments must be a list of at most 24 items"),
+    script_file(Name,Path),
+    maplist(bp_argv_text,Args,Argv),
+    exec(bash(argv:["python3",Path|Argv],timeoutMs:TimeoutMs),Result),
+    (   get_dict(exitCode,Result,0)
+    ->  get_dict(stdout,Result,JSON),atom_json_dict(JSON,Value,[])
+    ;   get_dict(stderr,Result,Error),throw(error(script_failed(Path,Error),bp_run_script_timed/4))
+    ).
+
+bp_argv_text(Value,Text) :-
+    (   string(Value) -> Text=Value
+    ;   atom(Value) -> atom_string(Value,Text)
+    ;   number(Value) -> number_string(Value,Text)
+    ;   throw(error(type_error(atomic,Value),bp_run_script_timed/4))
+    ).
 
 % This permits an attempt, not receipt: the host checks the destination's
 % per-Agent Allow incoming messages flag on every delivery.
@@ -157,6 +180,49 @@ bp_value_type(Type,Value) :-
                      bp_run_script(bp_io,["validate-file",Value],_)
     ; throw(error(unsupported_workflow_type(Type),bp_value_type/2)) ).
 tool(bp_run_workflow(Name,Inputs,Report),"Run an installed DML workflow by exact name; inputs is a JSON object string with exactly the declared input fields. No arbitrary goals.",[string,string]) :- bp_run_workflow(Name,Inputs,Report).
+
+% --- shared text/time helpers used by bundled workflows ---------------------
+bp_now_utc(UTC) :-
+    get_time(Stamp), stamp_date_time(Stamp,DT,'UTC'),
+    format_time(string(UTC),"%Y-%m-%dT%H:%M:%SZ",DT).
+
+% Untrusted text is interpolated into prompts as data. Drop braces so `{Name}`
+% sequences from a page/feed can never be read as template placeholders.
+bp_safe_text(Text,Safe) :-
+    split_string(Text,"{}","",Parts),
+    atomic_list_concat(Parts,"",Joined),
+    atom_string(Joined,Safe).
+
+bp_trim_lines(Text,Trimmed) :-
+    split_string(Text,"\n"," \t\r",Lines),
+    exclude(==(""),Lines,Kept),
+    join_lines(Kept,Trimmed).
+
+join_lines([],"").
+join_lines([One],One) :- !.
+join_lines([Line|Rest],Out) :-
+    join_lines(Rest,Tail),
+    string_concat(Line,"\n",Head),
+    string_concat(Head,Tail,Out).
+
+% Split a model reply on a marker line (case-insensitive) such as `POINTS:`.
+split_marked(Lines,Before,After) :-
+    upper_lines(Lines,Upper),
+    (   append(UpperBefore,[Marker|UpperAfter],Upper), Marker=="POINTS:"
+    ->  length(UpperBefore,N), length(Before,N), append(Before,[_|After],Lines)
+    ;   Before=Lines, After=[]
+    ).
+
+upper_lines([],[]).
+upper_lines([Line|Rest],[Upper|Uppers]) :-
+    string_upper(Line,Upper), upper_lines(Rest,Uppers).
+
+% Network helper flags shared by bundled workflows.
+bp_net_flags(true,["--allow-private"]) :- !.
+bp_net_flags(_,[]).
+
+bp_strip_summary_label([Line|Rest],Rest) :- string_upper(Line,Upper), Upper=="SUMMARY:", !.
+bp_strip_summary_label(Lines,Lines).
 
 % Catalog facts are generated at assembly; neither names nor paths come from a
 % model-provided Prolog goal. Markdown remains Markdown.
@@ -402,6 +468,166 @@ wf_agent_messaging_send(Agent,Message,Receipt) :-
 % Package: broadcast-message
 wf_broadcast_message_run(Message,Report) :- bp_broadcast_message(Message,Report).
 
+% Package: feed-digest
+script_file(wf_feed_digest_net,".pi/deepclause/scripts/net.py").
+
+wf_feed_digest_run(Feeds,Topic,MaxItems,AllowPrivate,Brief,Items,Sources,FetchedAt) :-
+    bp_require((integer(MaxItems),MaxItems>=1,MaxItems=<20),"MaxItems must be 1..20"),
+    wf_feed_digest_lines(Feeds,Lines),
+    bp_require((Lines\==[],length(Lines,N),N=<8),"give 1..8 feed URLs, one per line; empty and blank lines are ignored"),
+    bp_net_flags(AllowPrivate,Flags),
+    wf_feed_digest_fetch(Lines,Flags,Collected,Failures),
+    wf_feed_digest_dedupe(Collected,Unique),
+    wf_feed_digest_sorted(Unique,Sorted),
+    wf_feed_digest_filter(Sorted,Topic,Filtered),
+    wf_feed_digest_take(Filtered,MaxItems,Chosen),
+    bp_now_utc(FetchedAt),
+    wf_feed_digest_failures(Failures,FailureNote),
+    wf_feed_digest_brief(Chosen,FetchedAt,FailureNote,Brief,Items,Sources).
+
+wf_feed_digest_brief([],_FetchedAt,FailureNote,Brief,"","") :-
+    format(string(Brief),
+        "No items matched. The requested feeds returned nothing usable.~w This is a retrieval result, not a summary: nothing was inferred or filled in from model knowledge.",
+        [FailureNote]).
+
+wf_feed_digest_brief(Items,FetchedAt,FailureNote,Brief,ItemsText,SourcesText) :-
+    Items\==[],
+    wf_feed_digest_prompt(FetchedAt,Items,FailureNote,Prompt),
+    prompt(Prompt,string(Brief0)),
+    bp_trim_lines(Brief0,Brief),
+    wf_feed_digest_listing(Items,ItemsText),
+    wf_feed_digest_sources(Items,SourcesText).
+
+wf_feed_digest_lines(Text,Lines) :-
+    split_string(Text,"\n"," \t\r",Parts),
+    exclude(==(""),Parts,Lines).
+
+wf_feed_digest_fetch([],_,[],[]).
+
+wf_feed_digest_fetch([URL|Rest],Flags,Collected,Failures) :-
+    wf_feed_digest_fetch_one(URL,Flags,Items,Failure),
+    wf_feed_digest_fetch(Rest,Flags,RestItems,RestFailures),
+    append(Items,RestItems,Collected),
+    append(Failure,RestFailures,Failures).
+
+wf_feed_digest_fetch_one(URL,Flags,Items,Failure) :-
+    (   sub_string(URL,0,7,_, "http://") ; sub_string(URL,0,8,_, "https://") ),
+    !,
+    bp_authorize(network,URL),
+    bp_run_script_timed(wf_feed_digest_net,["feed",URL,"--max-items","20","--timeout","15"|Flags],45000,Result),
+    wf_feed_digest_result(Result,Items,Failure).
+
+wf_feed_digest_fetch_one(URL,_Flags,[],[Note]) :-
+    format(string(Note),"~w: not an http(s) URL",[URL]).
+
+wf_feed_digest_result(Result,Items,[]) :-
+    get_dict(ok,Result,true), !,
+    (   get_dict(items,Result,Items0),is_list(Items0) -> Items=Items0 ; Items=[] ).
+
+wf_feed_digest_result(Result,[],[Note]) :-
+    get_dict(error,Result,Why),
+    format(string(Note),"~w: ~w",[Result,Why]).
+
+wf_feed_digest_dedupe(Items,Unique) :- wf_feed_digest_dedupe(Items,[],Unique).
+
+wf_feed_digest_dedupe([],_,[]).
+
+wf_feed_digest_dedupe([Item|Rest],Seen,Unique) :-
+    (   get_dict(url,Item,URL),
+        ( memberchk(URL,Seen) -> true ; append(Seen,[URL],Seen1), Unique=[Item|More], wf_feed_digest_dedupe(Rest,Seen1,More) )
+    ;   wf_feed_digest_dedupe(Rest,Seen,Unique)
+    ).
+
+wf_feed_digest_sorted(Items,Sorted) :-
+    maplist(wf_feed_digest_key,Items,Pairs),
+    msort(Pairs,Keyed),
+    reverse(Keyed,Reversed),
+    pairs_values(Reversed,Sorted).
+
+wf_feed_digest_key(Item,Key-Item) :-
+    (   get_dict(published,Item,When),When\==""
+    ->  Key=When
+    ;   Key="0000"
+    ).
+
+wf_feed_digest_filter(Items,"",Items) :- !.
+
+wf_feed_digest_filter(Items,Topic,Filtered) :-
+    string_lower(Topic,Needle),
+    wf_feed_digest_match_list(Items,Needle,Filtered).
+
+wf_feed_digest_match_list([],_,[]).
+
+wf_feed_digest_match_list([Item|Rest],Needle,Kept) :-
+    (   wf_feed_digest_matches(Item,Needle)
+    ->  Kept=[Item|More], wf_feed_digest_match_list(Rest,Needle,More)
+    ;   wf_feed_digest_match_list(Rest,Needle,Kept)
+    ).
+
+wf_feed_digest_matches(Item,Needle) :-
+    get_dict(title,Item,Title),
+    get_dict(summary,Item,Summary),
+    string_concat(Title," ",Join),
+    string_concat(Join,Summary,Text),
+    string_lower(Text,Lower),
+    sub_string(Lower,_,_,_,Needle).
+
+wf_feed_digest_take(Items,Max,Chosen) :- length(Items,N),(N=<Max->Chosen=Items;wf_feed_digest_take_n(Items,Max,Chosen)).
+
+wf_feed_digest_take_n(_,0,[]) :- !.
+
+wf_feed_digest_take_n([],_,[]).
+
+wf_feed_digest_take_n([Item|Rest],N,[Item|More]) :- N1 is N-1, wf_feed_digest_take_n(Rest,N1,More).
+
+wf_feed_digest_listing(Items,Text) :-
+    wf_feed_digest_lines_of(Items,1,Lines),
+    join_lines(Lines,Text).
+
+wf_feed_digest_lines_of([],_,[]).
+
+wf_feed_digest_lines_of([Item|Rest],N,[Line|Lines]) :-
+    get_dict(title,Item,Title),
+    get_dict(url,Item,URL),
+    get_dict(feedTitle,Item,Feed),
+    get_dict(published,Item,When),
+    (   When=="" -> Date="undated" ; Date=When ),
+    format(string(Line),"~w. [~w] ~w — ~w~n   ~w",[N,Date,Title,Feed,URL]),
+    N1 is N+1, wf_feed_digest_lines_of(Rest,N1,Lines).
+
+wf_feed_digest_sources(Items,Text) :-
+    findall(URL,(member(Item,Items),get_dict(url,Item,URL)),URLs),
+    join_lines(URLs,Text).
+
+wf_feed_digest_failures([], "") :- !.
+
+wf_feed_digest_failures(Failures,Note) :-
+    join_lines(Failures,Joined),
+    string_concat(" Unreachable feeds: ",Joined,Note).
+
+wf_feed_digest_prompt(FetchedAt,Items,FailureNote,Prompt) :-
+    wf_feed_digest_evidence(Items,1,Lines),
+    join_lines(Lines,Evidence),
+    format(string(Prompt),
+        "Write a brief news digest using ONLY the items listed below.~n~nRules:~n- Do not add facts, numbers, dates, prices, predictions or links that are not in the list.~n- Name the outlet and include its URL at least once for each item you mention.~n- Group related items into 3 short paragraphs; skip items that are not useful.~n- Say plainly when the items are thin or unrelated; never fill gaps from your own knowledge.~n- No investment advice.~n~nRetrieved: ~w~w~n~nITEMS:~n~w",
+        [FetchedAt,FailureNote,Evidence]).
+
+wf_feed_digest_evidence([],_,[]).
+
+wf_feed_digest_evidence([Item|Rest],N,[Line|Lines]) :-
+    get_dict(title,Item,Title),
+    get_dict(url,Item,URL),
+    get_dict(feedTitle,Item,Feed),
+    get_dict(published,Item,When),
+    get_dict(summary,Item,Summary),
+    bp_safe_text(Summary,Safe),
+    bp_bounded(Safe,400,Bounded),
+    (   When=="" -> Date="undated" ; Date=When ),
+    format(string(Line),"~w. [~w] ~w — ~w~n   ~w~n   ~w",[N,Date,Title,Feed,URL,Bounded]),
+    N1 is N+1, wf_feed_digest_evidence(Rest,N1,Lines).
+
+doc(wf_feed_digest/8,"wf_feed_digest_run(+Feeds,+Topic,+MaxItems,+AllowPrivate,-Brief,-Items,-Sources,-FetchedAt): bounded RSS/Atom retrieval, dedupe, date sort and a brief that cites the retrieved items.").
+
 % Package: receiving-agents
 wf_receiving_agents_list(Agents) :- bp_receiving_agents(Agents).
 
@@ -420,9 +646,65 @@ wf_uppercase_text_run(Text,Upper) :- string_upper(Text,Upper).
 
 doc(wf_uppercase_text_run/2,"wf_uppercase_text_run(+Text,-Upper): deterministic uppercase conversion.").
 
+% Package: web-summary
+script_file(wf_web_summary_net,".pi/deepclause/scripts/net.py").
+
+wf_web_summary_run(URL,Question,AllowPrivate,Title,Summary,KeyPoints,Source,FetchedAt) :-
+    bp_require((string(URL),string_length(URL,N),N>8,N=<2048),"URL must be 8..2048 characters"),
+    bp_require((sub_string(URL,0,7,_, "http://") ; sub_string(URL,0,8,_, "https://")),"URL must start with http:// or https://"),
+    bp_authorize(network,URL),
+    bp_net_flags(AllowPrivate,Flags),
+    bp_run_script_timed(wf_web_summary_net,["fetch",URL,"--max-bytes","1500000","--timeout","20"|Flags],45000,Fetched),
+    (   get_dict(ok,Fetched,true)
+    ->  true
+    ;   get_dict(error,Fetched,Why),
+        throw(error(network_fetch_failed(URL),Why))
+    ),
+    get_dict(status,Fetched,Status),
+    bp_require((integer(Status),Status>=200,Status<300),"page returned HTTP status other than 2xx"),
+    get_dict(text,Fetched,PageText),
+    string_length(PageText,Chars),
+    bp_require(Chars>200,"page had too little readable text to summarize"),
+    bp_bounded(PageText,14000,Bounded),
+    bp_safe_text(Bounded,Text),
+    get_dict(finalUrl,Fetched,Source),
+    get_dict(title,Fetched,PageTitle),
+    wf_web_summary_prompt(URL,Question,Text,Prompt),
+    prompt(Prompt,string(Raw)),
+    split_string(Raw,"\n"," \t\r",Lines),
+    split_marked(Lines,AllSummaryLines,PointLines),
+    bp_strip_summary_label(AllSummaryLines,SummaryLines),
+    join_lines(SummaryLines,Summary0),
+    join_lines(PointLines,Points0),
+    bp_trim_lines(Summary0,Summary),
+    bp_trim_lines(Points0,KeyPoints),
+    bp_now_utc(FetchedAt),
+    (   PageTitle == "" -> Title=Source
+    ;   Title=PageTitle
+    ).
+
+wf_web_summary_prompt(URL,Question,Text,Prompt) :-
+    (   Question == ""
+    ->  Focus="A general audience summary."
+    ;   format(string(Focus),"Focus on this question: ~w",[Question])
+    ),
+    format(string(Prompt),
+        "You are summarizing ONE web page for a busy professional. ~w~n~nUse only facts present in the page text below. Do not add outside knowledge, numbers, dates, quotes or links. If the focus question is not answered by the page, say that plainly.~n~nPage: ~w~n~nReply in exactly this format, with no other text:~nSUMMARY:~n<2-4 sentences>~nPOINTS:~n- <key point>~n- <key point>~n- <key point>~n~nPAGE TEXT:~n~w",
+        [Focus,URL,Text]).
+
+doc(wf_web_summary/8,"wf_web_summary_run(+URL,+Question,+AllowPrivate,-Title,-Summary,-KeyPoints,-Source,-FetchedAt): one bounded fetch then a grounded summary; no search connector, no fallback content.").
+
 script_file(bp_bundle_agent_messaging,".pi/deepclause/skills/agent-messaging/workflow.dml").
 
 script_file(bp_bundle_broadcast_message,".pi/deepclause/skills/broadcast-message/workflow.dml").
+
+script_file(bp_bundle_feed_digest,".pi/deepclause/skills/feed-digest/workflow.dml").
+
+bp_skill("feed-digest","Fetch explicit RSS/Atom feeds, dedupe and date-sort their items, and write a brief that cites those items.",".pi/deepclause/skills/feed-digest/SKILL.md",".pi/deepclause/skills/feed-digest","1e3d0425a7b8701058aa06bc49b082f5f8d3a79646da619428574e25bda5d143",["News feed digest"]).
+
+bp_skill_auto("feed-digest").
+
+script_file(bp_skill_feed_digest,".pi/deepclause/skills/feed-digest/SKILL.md").
 
 script_file(bp_bundle_receiving_agents,".pi/deepclause/skills/receiving-agents/workflow.dml").
 
@@ -435,6 +717,14 @@ bp_skill_auto("text-tools").
 script_file(bp_skill_text_tools,".pi/deepclause/skills/text-tools/SKILL.md").
 
 script_file(bp_bundle_uppercase_text,".pi/deepclause/skills/uppercase-text/workflow.dml").
+
+script_file(bp_bundle_web_summary,".pi/deepclause/skills/web-summary/workflow.dml").
+
+bp_skill("web-summary","Fetch one public web page with bounded size/time and summarize it with source-grounded key points.",".pi/deepclause/skills/web-summary/SKILL.md",".pi/deepclause/skills/web-summary","411bdfbb7a885efa5fa546ab41d6e8112ef89aeb18f652cf86ae2d9b5053c7ec",["Summarize web page"]).
+
+bp_skill_auto("web-summary").
+
+script_file(bp_skill_web_summary,".pi/deepclause/skills/web-summary/SKILL.md").
 
 bp_skill("workspace-tools","Inspect, edit, and verify files in this workspace using sandboxed shell commands and Python. Use for general file-processing tasks.",".pi/deepclause/skills/workspace-tools/SKILL.md",".pi/deepclause/skills/workspace-tools","ab41d7c98c169914e37f36023eb24498818eea485c7b0c7ed4c3bc5e29178dbf",[]).
 
@@ -456,6 +746,12 @@ bp_entry("Broadcast message",bp_wf_broadcast_message_0,[_{name:"Message",type:"s
 
 bp_execute_workflow("Broadcast message",Values,Result) :- bp_require(bp_input_values([_{name:"Message",type:"string"}],Values,[A0]),"Workflow input validation failed"),bp_require(bp_wf_broadcast_message_0(A0,A1),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Report",type:"string"}],[A1],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
 
+bp_wf_feed_digest_0(A0,A1,A2,A3,A4,A5,A6,A7) :- bp_authorize(workflow,"News feed digest"),wf_feed_digest_run(A0,A1,A2,A3,A4,A5,A6,A7).
+
+bp_entry("News feed digest",bp_wf_feed_digest_0,[_{name:"Feeds",type:"string",description:"One http(s) RSS or Atom URL per line (max 8). Public business/tech feeds by default.",default:"https://feeds.bbci.co.uk/news/business/rss.xml\nhttps://hnrss.org/frontpage\nhttps://feeds.arstechnica.com/arstechnica/index"},_{name:"Topic",type:"string",description:"Optional case-insensitive filter; empty keeps every item",default:""},_{name:"MaxItems",type:"integer",description:"Items kept after dedupe and filtering (1..20)",default:10},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private feed hosts (LAN only)",default:false}],[_{name:"Brief",type:"string",description:"Grounded prose with outlet names and links"},_{name:"Items",type:"string",description:"Numbered items with date, outlet and URL"},_{name:"Sources",type:"string",description:"Newline-separated item URLs"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]).
+
+bp_execute_workflow("News feed digest",Values,Result) :- bp_require(bp_input_values([_{name:"Feeds",type:"string",description:"One http(s) RSS or Atom URL per line (max 8). Public business/tech feeds by default.",default:"https://feeds.bbci.co.uk/news/business/rss.xml\nhttps://hnrss.org/frontpage\nhttps://feeds.arstechnica.com/arstechnica/index"},_{name:"Topic",type:"string",description:"Optional case-insensitive filter; empty keeps every item",default:""},_{name:"MaxItems",type:"integer",description:"Items kept after dedupe and filtering (1..20)",default:10},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private feed hosts (LAN only)",default:false}],Values,[A0,A1,A2,A3]),"Workflow input validation failed"),bp_require(bp_wf_feed_digest_0(A0,A1,A2,A3,A4,A5,A6,A7),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Brief",type:"string",description:"Grounded prose with outlet names and links"},_{name:"Items",type:"string",description:"Numbered items with date, outlet and URL"},_{name:"Sources",type:"string",description:"Newline-separated item URLs"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}],[A4,A5,A6,A7],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
+
 bp_wf_receiving_agents_0(A0) :- bp_authorize(workflow,"List receiving Agents"),wf_receiving_agents_list(A0).
 
 bp_entry("List receiving Agents",bp_wf_receiving_agents_0,[],[_{name:"Agents",type:"string"}]).
@@ -473,3 +769,9 @@ bp_wf_uppercase_text_0(A0,A1) :- bp_authorize(workflow,"Uppercase text"),wf_uppe
 bp_entry("Uppercase text",bp_wf_uppercase_text_0,[_{name:"Text",type:"string"}],[_{name:"Upper",type:"string"}]).
 
 bp_execute_workflow("Uppercase text",Values,Result) :- bp_require(bp_input_values([_{name:"Text",type:"string"}],Values,[A0]),"Workflow input validation failed"),bp_require(bp_wf_uppercase_text_0(A0,A1),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Upper",type:"string"}],[A1],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
+
+bp_wf_web_summary_0(A0,A1,A2,A3,A4,A5,A6,A7) :- bp_authorize(workflow,"Summarize web page"),wf_web_summary_run(A0,A1,A2,A3,A4,A5,A6,A7).
+
+bp_entry("Summarize web page",bp_wf_web_summary_0,[_{name:"URL",type:"string",description:"Absolute http(s) URL, for example https://en.wikipedia.org/wiki/Prolog"},_{name:"Question",type:"string",description:"Optional focus; empty means a general summary",default:""},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private hosts (LAN only; this widens SSRF exposure)",default:false}],[_{name:"Title",type:"string",description:"Page title as retrieved"},_{name:"Summary",type:"string",description:"2-4 sentences grounded in the page"},_{name:"KeyPoints",type:"string",description:"Up to 5 bullet lines"},_{name:"Source",type:"string",description:"Final URL after redirects"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]).
+
+bp_execute_workflow("Summarize web page",Values,Result) :- bp_require(bp_input_values([_{name:"URL",type:"string",description:"Absolute http(s) URL, for example https://en.wikipedia.org/wiki/Prolog"},_{name:"Question",type:"string",description:"Optional focus; empty means a general summary",default:""},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private hosts (LAN only; this widens SSRF exposure)",default:false}],Values,[A0,A1,A2]),"Workflow input validation failed"),bp_require(bp_wf_web_summary_0(A0,A1,A2,A3,A4,A5,A6,A7),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Title",type:"string",description:"Page title as retrieved"},_{name:"Summary",type:"string",description:"2-4 sentences grounded in the page"},_{name:"KeyPoints",type:"string",description:"Up to 5 bullet lines"},_{name:"Source",type:"string",description:"Final URL after redirects"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}],[A3,A4,A5,A6,A7],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).

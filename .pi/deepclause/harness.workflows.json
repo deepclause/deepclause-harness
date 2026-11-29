@@ -1,7 +1,7 @@
 {
   "v": 1,
   "generatedBy": "deepclause-harness",
-  "harnessSha256": "81599bc71323972d5dad3d4ac1888dfd963ab5b539d8bdb492aebd9a938157fb",
+  "harnessSha256": "f5e7dc394679c326f990207910aeaf57492b0d3a3bc5c5d984a8eb14a2ec40cc",
   "workflows": [
     {
       "name": "Send Agent message",
@@ -12,7 +12,7 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -33,7 +33,33 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "News feed digest",
+      "source": {
+        "path": ".pi/deepclause/skills/feed-digest/workflow.dml",
+        "sha256": "a09386d9f9ae0db681500de6cee319311c8633be7f08b4ef85f968072ee132ed"
+      },
+      "assets": [
+        {
+          "path": ".pi/deepclause/scripts/net.py",
+          "sha256": "33b45dcc41195596dcf0f158bc46c6d0f67694e8b515fb95ff863b632cb346e6"
+        }
+      ],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -54,7 +80,7 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -84,7 +110,7 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -105,7 +131,33 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "fb34aca2c3bebbb95d795a7f715367b735ca8b05e8d570cfbc85165f921bd35a",
+        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Summarize web page",
+      "source": {
+        "path": ".pi/deepclause/skills/web-summary/workflow.dml",
+        "sha256": "341104a7aea3c0786f4cfefe7b9dcbfaf8cbadcebc32aa461f4ecb7616d70c3b"
+      },
+      "assets": [
+        {
+          "path": ".pi/deepclause/scripts/net.py",
+          "sha256": "33b45dcc41195596dcf0f158bc46c6d0f67694e8b515fb95ff863b632cb346e6"
+        }
+      ],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",

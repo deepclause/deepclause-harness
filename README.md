@@ -13,16 +13,30 @@ Requirements:
 From this directory:
 
 ```sh
-deepclause serve .pi/deepclause/harness.dml --sandbox --require-sandbox
+npm start
+# equivalent:
+deepclause serve .pi/deepclause/harness.dml --sandbox --allow-network
 ```
 
-Open the authenticated URL printed by serve. This directory is the workspace. The assembled file is shipped ready to serve; no build step is needed on an unchanged copy.
+Open the authenticated URL printed by serve and pick a workflow. This directory is
+the workspace; the assembled harness ships ready to serve.
 
-`--sandbox` selects AgentVM. Alternatively, omit `--sandbox` and retain `--require-sandbox` to require a usable host sandbox such as bubblewrap. Backend availability is the SDK's responsibility. AgentVM remains experimental and is **not production multi-tenant isolation**. The DML does not override the selected backend. Internet access and installed binaries depend on it; there is no implicit browser or authenticated connector.
+`npm start` selects AgentVM **with outbound networking**, because the bundled
+network workflows (a page summary and a feed digest) are part of the default
+catalog. `npm run start:local` serves the same harness without granting network.
+AgentVM remains experimental and is **not production multi-tenant isolation**.
+
+Validation, without a model or network:
+
+```sh
+npm run check   # assembly, static validation, Python, workflow fixtures, runtime tests
+```
 
 ## Network access and app previews
 
-Outbound VM networking is opt-in: add `--allow-network` to the sandbox command. To also preview small HTTP apps in serve:
+Outbound VM networking is **on by default in the recommended `npm start`** and
+remains an explicit flag (`--allow-network`, with `--sandbox`) everywhere else.
+Add app previews with:
 
 ```sh
 deepclause serve .pi/deepclause/harness.dml --sandbox --require-sandbox --allow-network --allow-previews
@@ -38,7 +52,15 @@ Publishing a port is not proof the app is ready; check its logs/HTTP response. T
 
 Previews are currently **loopback HTTP only**, not public hosting or a reverse-proxy deployment feature. Each uses a separate origin and a short-lived, one-use launch URL that establishes an HttpOnly cookie. The Work bearer token is never sent to the app. The iframe has no SDK bridge, top-navigation/popups, external browser network access or service workers. Root-relative assets and HTTP API calls work; WebSockets/HMR and external CDN assets are unsupported. Both the internal VM forward and the preview gateway bind only to loopback; this is not isolation against other local OS users/processes.
 
-This requires the updated SDK with app-preview support, not merely a matching version string. Network permission allows VM outbound TCP/UDP, including reachable local/private networks; it is not an Internet-only firewall. `--no-allow-network` explicitly disables it.
+This requires the updated SDK with app-preview support, not merely a matching version string.
+
+Network permission allows VM outbound TCP/UDP, including reachable local/private
+networks; it is not an Internet-only firewall. `--no-allow-network` explicitly
+disables it. Bundled network workflows fetch through
+`.pi/deepclause/scripts/net.py`, which enforces http(s)-only URLs, bounded size
+and time, redirect re-checks, and a private/loopback block unless the run passes
+`AllowPrivate`. There is still no implicit search connector: a failed fetch is
+reported as a failure, never replaced with model knowledge.
 
 ## What is included
 
@@ -48,7 +70,12 @@ This requires the updated SDK with app-preview support, not merely a matching ve
 - Selected Markdown instructions explicitly supplied to workers; no automatic parent-transcript inheritance.
 - Durable SDK inbox delivery while serve is alive, including with no browser/SSE connection.
 - Deterministic file watches and explicitly requested, finite model schedules.
-- Five example workflows: **Text statistics**, **Uppercase text**, **Send Agent message**, **List receiving Agents**, and **Broadcast message**.
+- Seven bundled workflows (each with typed inputs, descriptions and tests):
+  - **Summarize web page** — one bounded `http(s)` fetch, then a source-grounded summary and key points.
+  - **News feed digest** — explicit RSS/Atom feeds, deduped and date-sorted, with a brief that cites the retrieved items.
+  - **Text statistics** — exact byte/character/line/word counts through linked Python.
+  - **Uppercase text** — the smallest authoring template.
+  - **Send Agent message**, **List receiving Agents**, **Broadcast message** — Agent messaging and discovery.
 
 Try:
 

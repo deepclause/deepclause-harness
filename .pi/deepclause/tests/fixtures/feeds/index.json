@@ -1,0 +1,32 @@
+{
+  "https://fixture.test/rss.xml": {
+    "status": 200,
+    "contentType": "application/rss+xml",
+    "body": "rss.xml"
+  },
+  "https://fixture.test/atom.xml": {
+    "status": 200,
+    "contentType": "application/atom+xml",
+    "body": "atom.xml"
+  },
+  "https://fixture.test/page": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "body": "page.html"
+  },
+  "https://fixture.test/missing.xml": {
+    "status": 404,
+    "contentType": "text/plain",
+    "body": "rss.xml"
+  },
+  "https://fixture.test/article": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "body": "article.html"
+  },
+  "https://fixture.test/gone.xml": {
+    "status": 404,
+    "contentType": "text/plain",
+    "body": "rss.xml"
+  }
+}

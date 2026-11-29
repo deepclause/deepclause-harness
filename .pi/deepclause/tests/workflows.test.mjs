@@ -1,0 +1,190 @@
+/**
+ * Bundled-workflow fixtures: real DML sessions, real linked Python, scripted
+ * model. Retrieval is exercised against a loopback fixture server (explicit
+ * `AllowPrivate`), so the real fetch path runs without any external network.
+ *
+ * These tests prove the deterministic half of each workflow (parsing, dedupe,
+ * sorting, limits, refusal) and that the model is handed bounded evidence. They
+ * do not claim live retrieval; scripts/live-net.mjs covers that, opt-in.
+ */
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import * as http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadSDK } from '../scripts/sdk.mjs';
+
+const { createHarnessRepl, createReplToolset } = await loadSDK();
+const base = fileURLToPath(new URL('..', import.meta.url));
+const fixtures = fileURLToPath(new URL('./fixtures/feeds', import.meta.url));
+const resources = [];
+afterEach(async () => { for (const close of resources.splice(0).reverse()) await close(); });
+
+async function workspace() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dc-workflows-'));
+  resources.push(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, '.pi/deepclause'), { recursive: true });
+  await fs.cp(base, path.join(root, '.pi/deepclause'), { recursive: true,
+    filter: source => !['tests', 'serve', 'repl', '__pycache__'].some(name => source === path.join(base, name)) });
+  return root;
+}
+
+async function fixtureServer() {
+  const feed = await fs.readFile(path.join(fixtures, 'rss.xml'));
+  const atom = await fs.readFile(path.join(fixtures, 'atom.xml'));
+  const article = await fs.readFile(path.join(fixtures, 'article.html'));
+  const server = http.createServer((request, response) => {
+    const route = request.url ?? '/';
+    const routes = {
+      '/rss.xml': ['application/rss+xml', feed],
+      '/atom.xml': ['application/atom+xml', atom],
+      '/article': ['text/html; charset=utf-8', article],
+    };
+    if (route === '/gone.xml') { response.writeHead(404, { 'content-type': 'text/plain' }); response.end('gone'); return; }
+    const entry = routes[route];
+    if (!entry) { response.writeHead(404); response.end('missing'); return; }
+    response.writeHead(200, { 'content-type': entry[0] });
+    response.end(entry[1]);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  resources.push(() => new Promise(resolve => server.close(resolve)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+/** Scripted model: records every prompt so tests can assert what it was shown. */
+function model() {
+  const prompts = [];
+  const answer = 'SUMMARY:\nGrounded two-sentence summary of the supplied text.\nPOINTS:\n- First point\n- Second point';
+  const backend = { complete: async request => {
+    prompts.push((request.messages ?? []).map(message => message.content).join('\n'));
+    // Typed DML outputs are bound through the host's set_result protocol, not
+    // from free text; answer exactly like a cooperating model.
+    const setter = request.tools?.find(tool => tool.name === 'set_result');
+    if (setter) {
+      const variable = setter.parameters.properties.variable.enum[0];
+      return { text: '', toolCalls: [
+        { id: 'set', name: 'set_result', arguments: { variable, value: answer } },
+        { id: 'finish', name: 'finish', arguments: { success: true } },
+      ] };
+    }
+    request.onText?.(answer);
+    return { text: answer };
+  } };
+  return { backend, prompts };
+}
+
+async function open({ root, scripted = model() } = {}) {
+  root ??= await workspace();
+  const tools = await createReplToolset({ workspacePath: root, toolNames: ['bash'], hostConfig: { wrapper: 'clean-room' } });
+  resources.push(() => tools.dispose());
+  const repl = await createHarnessRepl({ workspacePath: root, model: 'test', provider: 'openai',
+    mode: 'work', autoLoadHarness: false, tools: tools.tools, maxModelCalls: 8,
+    executionBackend: tools.environment.kind, llmBackend: scripted.backend });
+  resources.push(() => repl.dispose());
+  const source = await fs.readFile(path.join(root, '.pi/deepclause/harness.dml'), 'utf8');
+  const loaded = await repl.session.loadCode(source);
+  assert.equal(loaded.error, undefined);
+  const spec = await repl.workSpec();
+  assert.equal(spec.status, 'ready', JSON.stringify(spec.diagnostics));
+  return { root, repl, scripted, spec };
+}
+
+async function run(repl, name, inputs) {
+  const events = [];
+  for await (const event of repl.runWorkflow(name, inputs)) events.push(event);
+  assert.deepEqual(events.filter(event => event.type === 'error').map(event => event.content), []);
+  const result = events.find(event => event.workflow)?.workflow.result;
+  assert.equal(result?.status, 'succeeded', JSON.stringify(events));
+  return result.outputs;
+}
+
+test('the assembled catalog exposes the bundled workflows and their typed contracts', async () => {
+  const { spec } = await open();
+  const names = spec.shell.workflows.map(workflow => workflow.name);
+  for (const expected of ['Summarize web page', 'News feed digest', 'Text statistics', 'Uppercase text',
+    'Send Agent message', 'Broadcast message', 'List receiving Agents']) {
+    assert.ok(names.includes(expected), `missing workflow ${expected}`);
+  }
+  const feed = spec.shell.workflows.find(workflow => workflow.name === 'News feed digest');
+  assert.deepEqual(feed.inputs.map(field => field.name), ['Feeds', 'Topic', 'MaxItems', 'AllowPrivate']);
+  assert.equal(feed.inputs.find(field => field.name === 'MaxItems').default, 10);
+  assert.equal(feed.inputs.find(field => field.name === 'AllowPrivate').default, false);
+  assert.ok(feed.inputs.find(field => field.name === 'Feeds').description.length > 20);
+  const page = spec.shell.workflows.find(workflow => workflow.name === 'Summarize web page');
+  assert.deepEqual(page.outputs.map(field => field.name), ['Title', 'Summary', 'KeyPoints', 'Source', 'FetchedAt']);
+});
+
+test('summarize web page sends bounded fixture text to the model and splits the reply', async () => {
+  const origin = await fixtureServer();
+  const { repl, scripted } = await open();
+  {
+    const outputs = await run(repl, 'Summarize web page', { URL: `${origin}/article`, AllowPrivate: true });
+    assert.equal(outputs.Title, 'Prolog and Constraint Logic');
+    assert.equal(outputs.Source, `${origin}/article`);
+    assert.match(outputs.FetchedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    assert.equal(outputs.Summary, 'Grounded two-sentence summary of the supplied text.');
+    assert.equal(outputs.KeyPoints, '- First point\n- Second point');
+    const prompt = scripted.prompts.at(-1);
+    assert.match(prompt, /Prolog is a logic programming language/);
+    assert.match(prompt, /Use only facts present in the page text/);
+    assert.ok(prompt.length < 20000, 'prompt must stay bounded');
+  }
+});
+
+test('summarize web page refuses loopback targets without explicit consent and reports HTTP failures', async () => {
+  const origin = await fixtureServer();
+  const { repl } = await open();
+  {
+    await assert.rejects(run(repl, 'Summarize web page', { URL: `${origin}/article` }),
+      /private\/loopback/);
+    await assert.rejects(run(repl, 'Summarize web page', { URL: 'file:///etc/passwd' }),
+      /http:\/\/ or https:\/\//);
+    await assert.rejects(run(repl, 'Summarize web page', { URL: `${origin}/gone.xml`, AllowPrivate: true }),
+      /HTTP status other than 2xx/);
+  }
+});
+
+test('news feed digest merges, dedupes, date-sorts and filters fixture items', async () => {
+  const origin = await fixtureServer();
+  const { repl, scripted } = await open();
+  {
+    const outputs = await run(repl, 'News feed digest', {
+      Feeds: `${origin}/rss.xml\n${origin}/atom.xml`, MaxItems: 10, AllowPrivate: true,
+    });
+    const lines = outputs.Items.split('\n').filter(line => /^\d+\. \[/.test(line));
+    assert.equal(lines.length, 3, outputs.Items);
+    assert.match(lines[0], /Atom entry/);          // 2026-11-04, newest first
+    assert.match(lines[1], /Newer item/);          // 2026-11-03
+    assert.match(lines[2], /Older item & context/);// 2026-11-02
+    assert.ok(!outputs.Items.includes('duplicate'), 'duplicate URLs must be removed');
+    assert.equal(outputs.Sources.split('\n').length, 3);
+    assert.match(outputs.Brief, /Grounded two-sentence summary/);
+    const prompt = scripted.prompts.at(-1);
+    assert.match(prompt, /\/news\/newer/);
+    assert.match(prompt, /items listed below/);
+  }
+});
+
+test('news feed digest applies topic and item limits and reports unreachable feeds honestly', async () => {
+  const origin = await fixtureServer();
+  const { repl } = await open();
+  {
+    const filtered = await run(repl, 'News feed digest', {
+      Feeds: `${origin}/rss.xml`, Topic: 'older', MaxItems: 10, AllowPrivate: true,
+    });
+    assert.equal(filtered.Items.split('\n').filter(line => /^\d+\. \[/.test(line)).length, 1);
+    const limited = await run(repl, 'News feed digest', {
+      Feeds: `${origin}/rss.xml`, MaxItems: 1, AllowPrivate: true,
+    });
+    assert.equal(limited.Items.split('\n').filter(line => /^\d+\. \[/.test(line)).length, 1);
+    const empty = await run(repl, 'News feed digest', {
+      Feeds: `${origin}/gone.xml`, MaxItems: 5, AllowPrivate: true,
+    });
+    assert.match(empty.Brief, /No items matched/);
+    assert.match(empty.Brief, /HTTP 404/);
+    assert.equal(empty.Items, '');
+    assert.equal(empty.Sources, '');
+  }
+});

@@ -7,6 +7,7 @@ bp_policy(watch,_,allow).
 bp_policy(schedule,_,allow).
 bp_policy(workflow,_,allow).
 bp_policy(message,_,allow).
+bp_policy(network,_,allow).
 
 bp_authorize(Operation,Subject) :-
     ( once(bp_policy(Operation,Subject,Decision)) -> true
@@ -43,6 +44,26 @@ bp_run_script_path(Path,Args,Value) :-
     ( get_dict(exitCode,Result,0)
     -> get_dict(stdout,Result,JSON),atom_json_dict(JSON,Value,[])
     ; get_dict(stderr,Result,Error),throw(error(script_failed(Path,Error),bp_run_script_path/3)) ).
+
+% Scripts that legitimately need longer than bp_run_script_path's 15s (network
+% fetches, bounded to 45s). Keep this list explicit: it is a policy widening.
+bp_run_script_timed(Name,Args,TimeoutMs,Value) :-
+    bp_require((integer(TimeoutMs),TimeoutMs>=1000,TimeoutMs=<45000),"timeout_ms must be 1000..45000"),
+    bp_require((is_list(Args),length(Args,N),N=<24),"script arguments must be a list of at most 24 items"),
+    script_file(Name,Path),
+    maplist(bp_argv_text,Args,Argv),
+    exec(bash(argv:["python3",Path|Argv],timeoutMs:TimeoutMs),Result),
+    (   get_dict(exitCode,Result,0)
+    ->  get_dict(stdout,Result,JSON),atom_json_dict(JSON,Value,[])
+    ;   get_dict(stderr,Result,Error),throw(error(script_failed(Path,Error),bp_run_script_timed/4))
+    ).
+
+bp_argv_text(Value,Text) :-
+    (   string(Value) -> Text=Value
+    ;   atom(Value) -> atom_string(Value,Text)
+    ;   number(Value) -> number_string(Value,Text)
+    ;   throw(error(type_error(atomic,Value),bp_run_script_timed/4))
+    ).
 
 % This permits an attempt, not receipt: the host checks the destination's
 % per-Agent Allow incoming messages flag on every delivery.
@@ -106,3 +127,46 @@ bp_value_type(Type,Value) :-
                      bp_run_script(bp_io,["validate-file",Value],_)
     ; throw(error(unsupported_workflow_type(Type),bp_value_type/2)) ).
 tool(bp_run_workflow(Name,Inputs,Report),"Run an installed DML workflow by exact name; inputs is a JSON object string with exactly the declared input fields. No arbitrary goals.",[string,string]) :- bp_run_workflow(Name,Inputs,Report).
+
+% --- shared text/time helpers used by bundled workflows ---------------------
+bp_now_utc(UTC) :-
+    get_time(Stamp), stamp_date_time(Stamp,DT,'UTC'),
+    format_time(string(UTC),"%Y-%m-%dT%H:%M:%SZ",DT).
+
+% Untrusted text is interpolated into prompts as data. Drop braces so `{Name}`
+% sequences from a page/feed can never be read as template placeholders.
+bp_safe_text(Text,Safe) :-
+    split_string(Text,"{}","",Parts),
+    atomic_list_concat(Parts,"",Joined),
+    atom_string(Joined,Safe).
+
+bp_trim_lines(Text,Trimmed) :-
+    split_string(Text,"\n"," \t\r",Lines),
+    exclude(==(""),Lines,Kept),
+    join_lines(Kept,Trimmed).
+
+join_lines([],"").
+join_lines([One],One) :- !.
+join_lines([Line|Rest],Out) :-
+    join_lines(Rest,Tail),
+    string_concat(Line,"\n",Head),
+    string_concat(Head,Tail,Out).
+
+% Split a model reply on a marker line (case-insensitive) such as `POINTS:`.
+split_marked(Lines,Before,After) :-
+    upper_lines(Lines,Upper),
+    (   append(UpperBefore,[Marker|UpperAfter],Upper), Marker=="POINTS:"
+    ->  length(UpperBefore,N), length(Before,N), append(Before,[_|After],Lines)
+    ;   Before=Lines, After=[]
+    ).
+
+upper_lines([],[]).
+upper_lines([Line|Rest],[Upper|Uppers]) :-
+    string_upper(Line,Upper), upper_lines(Rest,Uppers).
+
+% Network helper flags shared by bundled workflows.
+bp_net_flags(true,["--allow-private"]) :- !.
+bp_net_flags(_,[]).
+
+bp_strip_summary_label([Line|Rest],Rest) :- string_upper(Line,Upper), Upper=="SUMMARY:", !.
+bp_strip_summary_label(Lines,Lines).

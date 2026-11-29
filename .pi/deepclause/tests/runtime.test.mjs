@@ -111,7 +111,8 @@ test('Work contract, catalog, shared script links and no ambient host tool expos
   const {repl,scripted} = await open();
   const spec = await repl.workSpec();
   assert.equal(spec.shell.tools.length,12); assert.deepEqual(spec.shell.hostTools,[]);
-  assert.deepEqual(spec.shell.workflows.filter(w=>w.name!=='TEST PROBE').map(w=>w.name),['Send Agent message','Broadcast message','List receiving Agents','Text statistics','Uppercase text']);
+  assert.deepEqual(spec.shell.workflows.filter(w=>w.name!=='TEST PROBE').map(w=>w.name),
+    ['Send Agent message','Broadcast message','News feed digest','List receiving Agents','Text statistics','Uppercase text','Summarize web page']);
   noErrors(await collect(repl.prompt('Hello')));
   assert.ok(scripted.requests[0].messages.some(m=>m.content.includes('Installed skill catalog') && m.content.includes('workspace-tools')));
   assert.ok(!scripted.requests[0].tools.some(t=>['bash','execute','define'].includes(t.name)));

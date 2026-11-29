@@ -1,0 +1,171 @@
+% Network example: fetch explicit RSS/Atom feeds, dedupe/date-sort the items, and
+% write a brief grounded in exactly those items. No search connector and no
+% model-knowledge fallback: an empty result is reported as empty.
+workflow(_{
+    name:"News feed digest",
+    goal:"wf_feed_digest_run",
+    description:"Fetch the listed RSS/Atom feeds with bounded time/size, dedupe and date-sort their items, then write a short brief that cites the outlet and links for every claim.",
+    inputs:[
+        _{name:"Feeds",type:string,description:"One http(s) RSS or Atom URL per line (max 8). Public business/tech feeds by default.",default:"https://feeds.bbci.co.uk/news/business/rss.xml\nhttps://hnrss.org/frontpage\nhttps://feeds.arstechnica.com/arstechnica/index"},
+        _{name:"Topic",type:string,description:"Optional case-insensitive filter; empty keeps every item",default:""},
+        _{name:"MaxItems",type:integer,description:"Items kept after dedupe and filtering (1..20)",default:10},
+        _{name:"AllowPrivate",type:boolean,description:"Allow loopback/private feed hosts (LAN only)",default:false}
+    ],
+    outputs:[
+        _{name:"Brief",type:string,description:"Grounded prose with outlet names and links"},
+        _{name:"Items",type:string,description:"Numbered items with date, outlet and URL"},
+        _{name:"Sources",type:string,description:"Newline-separated item URLs"},
+        _{name:"FetchedAt",type:string,description:"UTC retrieval time"}
+    ]
+}).
+
+script_file(wf_feed_digest_net,".pi/deepclause/scripts/net.py").
+
+wf_feed_digest_run(Feeds,Topic,MaxItems,AllowPrivate,Brief,Items,Sources,FetchedAt) :-
+    bp_require((integer(MaxItems),MaxItems>=1,MaxItems=<20),"MaxItems must be 1..20"),
+    wf_feed_digest_lines(Feeds,Lines),
+    bp_require((Lines\==[],length(Lines,N),N=<8),"give 1..8 feed URLs, one per line; empty and blank lines are ignored"),
+    bp_net_flags(AllowPrivate,Flags),
+    wf_feed_digest_fetch(Lines,Flags,Collected,Failures),
+    wf_feed_digest_dedupe(Collected,Unique),
+    wf_feed_digest_sorted(Unique,Sorted),
+    wf_feed_digest_filter(Sorted,Topic,Filtered),
+    wf_feed_digest_take(Filtered,MaxItems,Chosen),
+    bp_now_utc(FetchedAt),
+    wf_feed_digest_failures(Failures,FailureNote),
+    wf_feed_digest_brief(Chosen,FetchedAt,FailureNote,Brief,Items,Sources).
+
+% Two clauses, not an if-then-else: the model call must sit at the top level of
+% a clause body, never inside a branch of a goal that follows a host effect.
+wf_feed_digest_brief([],_FetchedAt,FailureNote,Brief,"","") :-
+    format(string(Brief),
+        "No items matched. The requested feeds returned nothing usable.~w This is a retrieval result, not a summary: nothing was inferred or filled in from model knowledge.",
+        [FailureNote]).
+wf_feed_digest_brief(Items,FetchedAt,FailureNote,Brief,ItemsText,SourcesText) :-
+    Items\==[],
+    wf_feed_digest_prompt(FetchedAt,Items,FailureNote,Prompt),
+    prompt(Prompt,string(Brief0)),
+    bp_trim_lines(Brief0,Brief),
+    wf_feed_digest_listing(Items,ItemsText),
+    wf_feed_digest_sources(Items,SourcesText).
+
+wf_feed_digest_lines(Text,Lines) :-
+    split_string(Text,"\n"," \t\r",Parts),
+    exclude(==(""),Parts,Lines).
+
+wf_feed_digest_fetch([],_,[],[]).
+wf_feed_digest_fetch([URL|Rest],Flags,Collected,Failures) :-
+    wf_feed_digest_fetch_one(URL,Flags,Items,Failure),
+    wf_feed_digest_fetch(Rest,Flags,RestItems,RestFailures),
+    append(Items,RestItems,Collected),
+    append(Failure,RestFailures,Failures).
+
+% One feed per call, then combine: an effectful fetch must never sit in a
+% choice point, or backtracking would retry it.
+wf_feed_digest_fetch_one(URL,Flags,Items,Failure) :-
+    (   sub_string(URL,0,7,_, "http://") ; sub_string(URL,0,8,_, "https://") ),
+    !,
+    bp_authorize(network,URL),
+    bp_run_script_timed(wf_feed_digest_net,["feed",URL,"--max-items","20","--timeout","15"|Flags],45000,Result),
+    wf_feed_digest_result(Result,Items,Failure).
+
+wf_feed_digest_fetch_one(URL,_Flags,[],[Note]) :-
+    format(string(Note),"~w: not an http(s) URL",[URL]).
+
+wf_feed_digest_result(Result,Items,[]) :-
+    get_dict(ok,Result,true), !,
+    (   get_dict(items,Result,Items0),is_list(Items0) -> Items=Items0 ; Items=[] ).
+wf_feed_digest_result(Result,[],[Note]) :-
+    get_dict(error,Result,Why),
+    format(string(Note),"~w: ~w",[Result,Why]).
+
+wf_feed_digest_dedupe(Items,Unique) :- wf_feed_digest_dedupe(Items,[],Unique).
+wf_feed_digest_dedupe([],_,[]).
+wf_feed_digest_dedupe([Item|Rest],Seen,Unique) :-
+    (   get_dict(url,Item,URL),
+        ( memberchk(URL,Seen) -> true ; append(Seen,[URL],Seen1), Unique=[Item|More], wf_feed_digest_dedupe(Rest,Seen1,More) )
+    ;   wf_feed_digest_dedupe(Rest,Seen,Unique)
+    ).
+
+% Newest first; undated items last. Keys are ISO strings, so lexical order works.
+wf_feed_digest_sorted(Items,Sorted) :-
+    maplist(wf_feed_digest_key,Items,Pairs),
+    msort(Pairs,Keyed),
+    reverse(Keyed,Reversed),
+    pairs_values(Reversed,Sorted).
+
+wf_feed_digest_key(Item,Key-Item) :-
+    (   get_dict(published,Item,When),When\==""
+    ->  Key=When
+    ;   Key="0000"
+    ).
+
+wf_feed_digest_filter(Items,"",Items) :- !.
+wf_feed_digest_filter(Items,Topic,Filtered) :-
+    string_lower(Topic,Needle),
+    wf_feed_digest_match_list(Items,Needle,Filtered).
+
+wf_feed_digest_match_list([],_,[]).
+wf_feed_digest_match_list([Item|Rest],Needle,Kept) :-
+    (   wf_feed_digest_matches(Item,Needle)
+    ->  Kept=[Item|More], wf_feed_digest_match_list(Rest,Needle,More)
+    ;   wf_feed_digest_match_list(Rest,Needle,Kept)
+    ).
+
+wf_feed_digest_matches(Item,Needle) :-
+    get_dict(title,Item,Title),
+    get_dict(summary,Item,Summary),
+    string_concat(Title," ",Join),
+    string_concat(Join,Summary,Text),
+    string_lower(Text,Lower),
+    sub_string(Lower,_,_,_,Needle).
+
+wf_feed_digest_take(Items,Max,Chosen) :- length(Items,N),(N=<Max->Chosen=Items;wf_feed_digest_take_n(Items,Max,Chosen)).
+wf_feed_digest_take_n(_,0,[]) :- !.
+wf_feed_digest_take_n([],_,[]).
+wf_feed_digest_take_n([Item|Rest],N,[Item|More]) :- N1 is N-1, wf_feed_digest_take_n(Rest,N1,More).
+
+wf_feed_digest_listing(Items,Text) :-
+    wf_feed_digest_lines_of(Items,1,Lines),
+    join_lines(Lines,Text).
+
+wf_feed_digest_lines_of([],_,[]).
+wf_feed_digest_lines_of([Item|Rest],N,[Line|Lines]) :-
+    get_dict(title,Item,Title),
+    get_dict(url,Item,URL),
+    get_dict(feedTitle,Item,Feed),
+    get_dict(published,Item,When),
+    (   When=="" -> Date="undated" ; Date=When ),
+    format(string(Line),"~w. [~w] ~w — ~w~n   ~w",[N,Date,Title,Feed,URL]),
+    N1 is N+1, wf_feed_digest_lines_of(Rest,N1,Lines).
+
+wf_feed_digest_sources(Items,Text) :-
+    findall(URL,(member(Item,Items),get_dict(url,Item,URL)),URLs),
+    join_lines(URLs,Text).
+
+wf_feed_digest_failures([], "") :- !.
+wf_feed_digest_failures(Failures,Note) :-
+    join_lines(Failures,Joined),
+    string_concat(" Unreachable feeds: ",Joined,Note).
+
+wf_feed_digest_prompt(FetchedAt,Items,FailureNote,Prompt) :-
+    wf_feed_digest_evidence(Items,1,Lines),
+    join_lines(Lines,Evidence),
+    format(string(Prompt),
+        "Write a brief news digest using ONLY the items listed below.~n~nRules:~n- Do not add facts, numbers, dates, prices, predictions or links that are not in the list.~n- Name the outlet and include its URL at least once for each item you mention.~n- Group related items into 3 short paragraphs; skip items that are not useful.~n- Say plainly when the items are thin or unrelated; never fill gaps from your own knowledge.~n- No investment advice.~n~nRetrieved: ~w~w~n~nITEMS:~n~w",
+        [FetchedAt,FailureNote,Evidence]).
+
+wf_feed_digest_evidence([],_,[]).
+wf_feed_digest_evidence([Item|Rest],N,[Line|Lines]) :-
+    get_dict(title,Item,Title),
+    get_dict(url,Item,URL),
+    get_dict(feedTitle,Item,Feed),
+    get_dict(published,Item,When),
+    get_dict(summary,Item,Summary),
+    bp_safe_text(Summary,Safe),
+    bp_bounded(Safe,400,Bounded),
+    (   When=="" -> Date="undated" ; Date=When ),
+    format(string(Line),"~w. [~w] ~w — ~w~n   ~w~n   ~w",[N,Date,Title,Feed,URL,Bounded]),
+    N1 is N+1, wf_feed_digest_evidence(Rest,N1,Lines).
+
+doc(wf_feed_digest/8,"wf_feed_digest_run(+Feeds,+Topic,+MaxItems,+AllowPrivate,-Brief,-Items,-Sources,-FetchedAt): bounded RSS/Atom retrieval, dedupe, date sort and a brief that cites the retrieved items.").

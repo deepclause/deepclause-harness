@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>Fixture Wire</title>
+  <item><title>Older item &amp; context</title><link>/older</link><pubDate>Mon, 02 Nov 2026 08:00:00 GMT</pubDate><description>&lt;p&gt;Older summary.&lt;/p&gt;</description></item>
+  <item><title>Newer item</title><link>https://fixture.test/news/newer</link><pubDate>Tue, 03 Nov 2026 09:30:00 GMT</pubDate><description>Newer summary</description></item>
+  <item><title>Newer item</title><link>https://fixture.test/news/newer#duplicate</link><pubDate>Tue, 03 Nov 2026 09:30:00 GMT</pubDate><description>Duplicate</description></item>
+</channel></rss>

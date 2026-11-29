@@ -208,13 +208,41 @@ def interface(entry: dict, prefix: str) -> dict:
         if not isinstance(fields, list) or len(fields) > 12:
             raise ValueError("Workflow inputs/outputs must be lists of at most twelve fields")
         for field in fields:
-            if not isinstance(field, dict) or set(field) != {"name", "type"}:
-                raise ValueError("Each field needs exactly name and type")
+            allowed = {"name", "type", "description", "default", "required"}
+            if not isinstance(field, dict) or not {"name", "type"} <= set(field) or set(field) - allowed:
+                raise ValueError("Each field needs name, type and optional description/default/required")
             if not isinstance(field["name"], str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", field["name"]):
                 raise ValueError("Field names must be literal text identifiers")
             if field["name"] in labels or field["type"] not in TYPES:
                 raise ValueError("Duplicate field or unsupported boundary type")
             labels.add(field["name"])
+            if "description" in field:
+                if not isinstance(field["description"], str) or len(field["description"]) > 512:
+                    raise ValueError("Field description must be a string of at most 512 characters")
+            if "required" in field and not isinstance(field["required"], bool):
+                raise ValueError("Field required must be a boolean")
+            if key == "outputs" and ("required" in field or "default" in field):
+                raise ValueError("Output fields cannot declare required/default")
+            if "default" in field:
+                value, kind = field["default"], field["type"]
+                valid = (
+                    (kind in ("string", "file") and isinstance(value, str))
+                    or (kind == "boolean" and isinstance(value, bool))
+                    or (kind == "integer" and isinstance(value, int) and not isinstance(value, bool))
+                    or (kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool))
+                )
+                if not valid:
+                    raise ValueError(f"Default for {field['name']} must have the declared type {kind}")
+                if kind == "file":
+                    raise ValueError("File inputs cannot declare a default")
+                if field["name"] and isinstance(value, str) and kind in ("string",):
+                    pass
+            if key == "inputs":
+                required = field.get("required", "default" not in field)
+                if required is False and "default" not in field:
+                    raise ValueError(f"Optional input {field['name']} needs a typed default")
+                if field.get("required") is True and "default" in field:
+                    raise ValueError(f"Required input {field['name']} cannot also declare a default")
     description = entry.get("description", "")
     if not isinstance(description, str) or len(description) > 1024:
         raise ValueError("Invalid workflow description")
