@@ -1,0 +1,6 @@
+[
+  { "name": "Import reliability", "cost": 60, "value": 100, "mandatory": false },
+  { "name": "Onboarding rewrite", "cost": 50, "value": 90, "mandatory": false },
+  { "name": "Support tooling", "cost": 40, "value": 70, "mandatory": false },
+  { "name": "Security patch", "cost": 10, "value": 20, "mandatory": true }
+]

@@ -1,0 +1,104 @@
+% Exact constrained selection: clpfd solves the portfolio, the model explains it.
+% Every number in the report is bound by the solver, never estimated.
+:- use_module(library(clpfd)).
+
+workflow(_{
+    name:"Budget portfolio (CLP)",
+    goal:"wf_budget_portfolio_run",
+    description:"Choose the maximum-value set of items within a budget using constraint solving (mandatory items included), then explain the choice and its trade-offs.",
+    inputs:[
+        _{name:"Items",type:string,description:"JSON array of {name, cost, value, mandatory?} or a workspace-relative .json path (max 20 items, integer costs/values)",default:"[\n  {\"name\": \"Import reliability\", \"cost\": 60, \"value\": 100},\n  {\"name\": \"Onboarding rewrite\", \"cost\": 50, \"value\": 90},\n  {\"name\": \"Support tooling\", \"cost\": 40, \"value\": 70},\n  {\"name\": \"Security patch\", \"cost\": 10, \"value\": 20, \"mandatory\": true}\n]"},
+        _{name:"Budget",type:integer,description:"Total cost limit in the same units as cost",default:100},
+        _{name:"Currency",type:string,description:"Optional label for the report, for example EUR",default:""}
+    ],
+    outputs:[
+        _{name:"Selection",type:string,description:"Chosen items, one per line with cost and value"},
+        _{name:"TotalCost",type:integer,description:"Exact cost of the selection"},
+        _{name:"TotalValue",type:integer,description:"Maximum achievable value"},
+        _{name:"Report",type:string,description:"Model explanation grounded in the solver output"},
+        _{name:"ItemsConsidered",type:integer,description:"Items in the input"}
+    ]
+}).
+
+script_file(wf_budget_portfolio_docs,".pi/deepclause/scripts/docs.py").
+
+wf_budget_portfolio_run(Items,Budget,Currency,Selection,TotalCost,TotalValue,Report,ItemsConsidered) :-
+    bp_require((integer(Budget),Budget>=0),"Budget must be a non-negative integer"),
+    bp_require((string(Currency),string_length(Currency,N),N=<40),"Currency must be at most 40 characters"),
+    bp_run_script(wf_budget_portfolio_docs,["portfolio",Items],Parsed),
+    bp_ok(Parsed),
+    get_dict(items,Parsed,ItemList),
+    get_dict(itemCount,Parsed,ItemsConsidered),
+    get_dict(mandatoryCost,Parsed,MandatoryCost),
+    bp_require((number(MandatoryCost),MandatoryCost=<Budget),
+        "mandatory items already exceed the budget"),
+    wf_budget_portfolio_vectors(ItemList,Names,Costs,Values,Flags),
+    Flags ins 0..1,
+    scalar_product(Costs,Flags,#=<,Budget),
+    scalar_product(Values,Flags,#=,TotalValue),
+    once(labeling([max(TotalValue)],Flags)),
+    scalar_product(Costs,Flags,#=,TotalCost),
+    wf_budget_portfolio_partition(Names,Costs,Values,Flags,Selected,Excluded),
+    wf_budget_portfolio_selected_text(Selected,Currency,Selection),
+    wf_budget_portfolio_excluded_text(Excluded,Currency,ExcludedText),
+    wf_budget_portfolio_prompt(Budget,Currency,Selected,ExcludedText,ItemsConsidered,TotalCost,TotalValue,Prompt),
+    prompt(Prompt,string(Report0)),
+    bp_trim_lines(Report0,Report).
+
+wf_budget_portfolio_vectors([],[],[],[],[]).
+wf_budget_portfolio_vectors([Item|Rest],[Name|Names],[Cost|Costs],[Value|Values],[Flag|Flags]) :-
+    get_dict(name,Item,Name),
+    get_dict(cost,Item,Cost),
+    get_dict(value,Item,Value),
+    (   get_dict(mandatory,Item,true)
+    ->  Flag=1
+    ;   Flag in 0..1
+    ),
+    wf_budget_portfolio_vectors(Rest,Names,Costs,Values,Flags).
+
+wf_budget_portfolio_partition([],[],[],[],[],[]).
+wf_budget_portfolio_partition([Name|Names],[Cost|Costs],[Value|Values],[Flag|Flags],
+                              [Name-Cost-Value|Selected],Excluded) :-
+    Flag =:= 1,
+    wf_budget_portfolio_partition(Names,Costs,Values,Flags,Selected,Excluded).
+wf_budget_portfolio_partition([Name|Names],[Cost|Costs],[Value|Values],[Flag|Flags],
+                              Selected,[Name-Cost-Value|Excluded]) :-
+    Flag =:= 0,
+    wf_budget_portfolio_partition(Names,Costs,Values,Flags,Selected,Excluded).
+
+wf_budget_portfolio_selected_text([],_, "").
+wf_budget_portfolio_selected_text(Pairs,Currency,Text) :-
+    wf_budget_portfolio_item_lines(Pairs,Currency,1,Lines),
+    join_lines(Lines,Text).
+
+wf_budget_portfolio_item_lines([],_,_,[]).
+wf_budget_portfolio_item_lines([Name-Cost-Value|Rest],Currency,N,[Line|Lines]) :-
+    (   Currency == ""
+    ->  format(string(Line),"~w. ~w — cost ~w, value ~w",[N,Name,Cost,Value])
+    ;   format(string(Line),"~w. ~w — cost ~w ~w, value ~w",[N,Name,Cost,Currency,Value])
+    ),
+    N1 is N+1,
+    wf_budget_portfolio_item_lines(Rest,Currency,N1,Lines).
+
+wf_budget_portfolio_excluded_text([],_, "none").
+wf_budget_portfolio_excluded_text(Pairs,Currency,Text) :-
+    Pairs\==[],
+    wf_budget_portfolio_excluded_lines(Pairs,Currency,Lines),
+    join_lines(Lines,Text).
+
+wf_budget_portfolio_excluded_lines([],_,[]).
+wf_budget_portfolio_excluded_lines([Name-Cost-Value|Rest],Currency,[Line|Lines]) :-
+    (   Currency == ""
+    ->  format(string(Line),"~w — cost ~w, value ~w",[Name,Cost,Value])
+    ;   format(string(Line),"~w — cost ~w ~w, value ~w",[Name,Cost,Currency,Value])
+    ),
+    wf_budget_portfolio_excluded_lines(Rest,Currency,Lines).
+
+wf_budget_portfolio_prompt(Budget,Currency,Selected,ExcludedText,ItemCount,TotalCost,TotalValue,Prompt) :-
+    wf_budget_portfolio_selected_text(Selected,Currency,SelectedText),
+    (   Currency == "" -> Unit="units" ; format(string(Unit),"~w",[Currency]) ),
+    format(string(Prompt),
+        "A constraint solver selected items for a fixed budget. Explain the decision to the budget owner.~n~nFacts from the solver (use no other numbers):~n- Budget: ~w ~w~n- Total cost: ~w ~w~n- Total value: ~w~n- Items considered: ~w~n~nSELECTED:~n~w~n~nNOT SELECTED:~n~w~n~nRules:~n- Do not invent prices, values, percentages, dates or new options.~n- Say that the selection is optimal for this budget and item set (mandatory items are always included).~n- Explain the binding constraint and what was traded away, using only the facts above.~n- 2 short paragraphs or a short bullet list; no headings, no investment advice.",
+        [Budget,Unit,TotalCost,Unit,TotalValue,ItemCount,SelectedText,ExcludedText]).
+
+doc(wf_budget_portfolio_run/8,"wf_budget_portfolio_run(+Items,+Budget,+Currency,-Selection,-TotalCost,-TotalValue,-Report,-ItemsConsidered): exact clpfd optimum with a grounded explanation.").

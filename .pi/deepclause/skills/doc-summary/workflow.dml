@@ -1,0 +1,61 @@
+% Summarize one document. Deterministic counts come from docs.py; the model only
+% interprets the supplied text. No network and no outside knowledge.
+workflow(_{
+    name:"Summarize document",
+    goal:"wf_doc_summary_run",
+    description:"Read one workspace text/Markdown file, report exact size counts, and summarize it in the requested style with key points and open questions.",
+    inputs:[
+        _{name:"File",type:file,description:"Workspace-relative UTF-8 text or Markdown file (max 8 MiB)"},
+        _{name:"Style",type:string,description:"Audience/style hint, for example executive, engineer, bullets",default:"executive"},
+        _{name:"MaxWords",type:integer,description:"Target summary length in words; 0 chooses automatically",default:0}
+    ],
+    outputs:[
+        _{name:"Title",type:string,description:"First heading or first line"},
+        _{name:"Summary",type:string,description:"Requested-style summary grounded in the file"},
+        _{name:"KeyPoints",type:string,description:"Bullet lines with the most important facts"},
+        _{name:"Questions",type:string,description:"Open questions the document does not answer"},
+        _{name:"Words",type:integer,description:"Exact word count"},
+        _{name:"ReadingMinutes",type:integer,description:"Estimated reading time at 200 words/minute"}
+    ]
+}).
+
+script_file(wf_doc_summary_docs,".pi/deepclause/scripts/docs.py").
+
+wf_doc_summary_run(File,Style,MaxWords,Title,Summary,KeyPoints,Questions,Words,ReadingMinutes) :-
+    bp_require((integer(MaxWords),MaxWords>=0,MaxWords=<5000),"MaxWords must be 0..5000"),
+    bp_require((string(Style),string_length(Style,N),N=<120),"Style must be a short string"),
+    bp_run_script(wf_doc_summary_docs,["stats",File],Stats),
+    bp_ok(Stats),
+    get_dict(words,Stats,Words0),
+    bp_int_value(Words0,Words),
+    get_dict(readingMinutes,Stats,ReadingMinutes),
+    get_dict(title,Stats,StatsTitle),
+    (   StatsTitle == "" -> Title="Untitled document" ; Title=StatsTitle ),
+    wf_doc_summary_chars(MaxWords,Chars),
+    number_string(Chars,CharsText),
+    bp_run_script(wf_doc_summary_docs,["text",File,"--max-chars",CharsText],TextResult),
+    bp_ok(TextResult),
+    get_dict(text,TextResult,RawText),
+    bp_safe_text(RawText,SafeText),
+    wf_doc_summary_prompt(Style,Words,SafeText,Prompt),
+    prompt(Prompt,string(Raw)),
+    split_string(Raw,"\n"," \t\r",Lines),
+    split_sections(Lines,["POINTS:","QUESTIONS:"],[SummaryLines,PointLines,QuestionLines]),
+    bp_strip_summary_label(SummaryLines,SummaryClean),
+    section_text(SummaryClean,Summary),
+    section_text(PointLines,KeyPoints),
+    section_text(QuestionLines,Questions).
+
+wf_doc_summary_chars(MaxWords,Chars) :-
+    (   MaxWords > 0
+    ->  Raw is MaxWords * 8
+    ;   Raw = 14000
+    ),
+    Chars is max(2000,min(20000,Raw)).
+
+wf_doc_summary_prompt(Style,Words,Text,Prompt) :-
+    format(string(Prompt),
+        "Summarize the document below for a ~w audience.~n~nUse only facts present in the document. Do not add outside knowledge, numbers or dates. The document has ~w words; keep the summary proportionate.~n~nReply in exactly this format, with no other text:~nSUMMARY:~n<3-6 sentences>~nPOINTS:~n- <key point>~n- <key point>~n- <key point>~nQUESTIONS:~n- <open question the document does not answer>~n- <another, or \"None stated\">~n~nDOCUMENT:~n~w",
+        [Style,Words,Text]).
+
+doc(wf_doc_summary_run/9,"wf_doc_summary_run(+File,+Style,+MaxWords,-Title,-Summary,-KeyPoints,-Questions,-Words,-ReadingMinutes): exact counts then a grounded summary; no network.").

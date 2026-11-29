@@ -1,0 +1,10 @@
+region,rep,units,revenue,closed_at,renewal
+EMEA,Ana,42,12600,2026-11-03,true
+EMEA,Ana,17,5100,2026-11-10,false
+EMEA,Ben,63,18900,2026-11-12,true
+AMER,Chen,88,26400,2026-11-04,true
+AMER,Chen,12,3600,2026-11-18,false
+AMER,Dana,55,16500,2026-11-21,true
+APAC,Dana,31,9300,2026-11-07,true
+APAC,Ben,,,2026-11-15,false
+APAC,Ana,27,8100,2026-11-25,true

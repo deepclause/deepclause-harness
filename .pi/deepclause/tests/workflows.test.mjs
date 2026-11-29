@@ -28,6 +28,7 @@ async function workspace() {
   await fs.mkdir(path.join(root, '.pi/deepclause'), { recursive: true });
   await fs.cp(base, path.join(root, '.pi/deepclause'), { recursive: true,
     filter: source => !['tests', 'serve', 'repl', '__pycache__'].some(name => source === path.join(base, name)) });
+  await fs.cp(fileURLToPath(new URL('../../../examples', import.meta.url)), path.join(root, 'examples'), { recursive: true });
   return root;
 }
 
@@ -56,9 +57,12 @@ async function fixtureServer() {
 /** Scripted model: records every prompt so tests can assert what it was shown. */
 function model() {
   const prompts = [];
-  const answer = 'SUMMARY:\nGrounded two-sentence summary of the supplied text.\nPOINTS:\n- First point\n- Second point';
+  const summaryAnswer = 'SUMMARY:\nGrounded two-sentence summary of the supplied text.\nPOINTS:\n- First point\n- Second point';
+  const actionAnswer = 'SUMMARY:\nMeeting context.\nACTIONS:\n- Ben profiles the importer\nDECISIONS:\n- Ship the import fix\nQUESTIONS:\n- Who owns customer communication?';
   const backend = { complete: async request => {
-    prompts.push((request.messages ?? []).map(message => message.content).join('\n'));
+    const prompt = (request.messages ?? []).map(message => message.content).join('\n');
+    prompts.push(prompt);
+    const answer = prompt.includes('ACTIONS:') ? actionAnswer : summaryAnswer;
     // Typed DML outputs are bound through the host's set_result protocol, not
     // from free text; answer exactly like a cooperating model.
     const setter = request.tools?.find(tool => tool.name === 'set_result');
@@ -114,6 +118,73 @@ test('the assembled catalog exposes the bundled workflows and their typed contra
   assert.ok(feed.inputs.find(field => field.name === 'Feeds').description.length > 20);
   const page = spec.shell.workflows.find(workflow => workflow.name === 'Summarize web page');
   assert.deepEqual(page.outputs.map(field => field.name), ['Title', 'Summary', 'KeyPoints', 'Source', 'FetchedAt']);
+});
+
+test('summarize document reports measured counts and splits a three-part reply', async () => {
+  const { repl } = await open();
+  const outputs = await run(repl, 'Summarize document', { File: 'examples/inputs/meeting-notes.md', Style: 'executive' });
+  assert.equal(outputs.Title, 'Product weekly — 2026-11-24');
+  assert.equal(outputs.Words, 146);
+  assert.equal(outputs.ReadingMinutes, 1);
+  assert.equal(outputs.Summary, 'Grounded two-sentence summary of the supplied text.');
+  assert.equal(outputs.KeyPoints, '- First point\n- Second point');
+  assert.equal(outputs.Questions, '');
+});
+
+test('summarize document refuses a missing file instead of inventing content', async () => {
+  const { repl } = await open();
+  await assert.rejects(run(repl, 'Summarize document', { File: 'examples/inputs/missing.md' }),
+    /regular file|ENOENT|missing|Failed|script_failed/);
+});
+
+test('extract actions returns the three explicit sections and measured words', async () => {
+  const { repl, scripted } = await open();
+  const outputs = await run(repl, 'Extract actions and decisions', { File: 'examples/inputs/meeting-notes.md' });
+  assert.equal(outputs.Words, 146);
+  assert.match(outputs.Summary, /Meeting context/);
+  assert.match(outputs.Actions, /Ben profiles the importer/);
+  assert.match(outputs.Decisions, /Ship the import fix/);
+  assert.match(outputs.OpenQuestions, /customer communication/);
+  assert.match(scripted.prompts.at(-1), /never infer an owner, date or decision/);
+});
+
+test('csv profile keeps exact numbers in the table and model observations separate', async () => {
+  const { repl } = await open();
+  const outputs = await run(repl, 'CSV profile', { File: 'examples/inputs/sales.csv', MaxRows: 1000, TopN: 3 });
+  assert.equal(outputs.Rows, 9);
+  assert.match(outputs.Report, /\| column \| type \|/);
+  assert.match(outputs.Report, /\| units \| integer \| 8 \| 1 \|/);
+  assert.match(outputs.Report, /## Observations/);
+  const profile = JSON.parse(outputs.Profile);
+  assert.equal(profile.rowsScanned, 9);
+  assert.equal(profile.columns.find(column => column.name === 'revenue').median, 10950);
+});
+
+test('csv profile rejects an empty file with a clear error', async () => {
+  const { root, repl } = await open();
+  await fs.writeFile(path.join(root, 'examples/inputs/empty.csv'), '');
+  await assert.rejects(run(repl, 'CSV profile', { File: 'examples/inputs/empty.csv' }), /CSV file is empty|Failed/);
+});
+
+test('budget portfolio solves the exact optimum with mandatory items', async () => {
+  const { repl } = await open();
+  const outputs = await run(repl, 'Budget portfolio (CLP)', { Items: 'examples/inputs/budget-items.json', Budget: 100 });
+  assert.equal(outputs.ItemsConsidered, 4);
+  assert.equal(outputs.TotalCost, 100);
+  assert.equal(outputs.TotalValue, 180);
+  assert.match(outputs.Selection, /Onboarding rewrite/);
+  assert.match(outputs.Selection, /Support tooling/);
+  assert.match(outputs.Selection, /Security patch/);
+  assert.doesNotMatch(outputs.Selection, /Import reliability/);
+  assert.match(outputs.Report, /Grounded two-sentence summary|scripted/);
+});
+
+test('budget portfolio refuses an infeasible mandatory set and malformed items', async () => {
+  const { repl } = await open();
+  await assert.rejects(run(repl, 'Budget portfolio (CLP)', { Items: 'examples/inputs/budget-items.json', Budget: 5 }),
+    /mandatory items already exceed the budget|Failed/);
+  await assert.rejects(run(repl, 'Budget portfolio (CLP)', { Items: '[{"name":"x","cost":1.5,"value":2}]', Budget: 10 }),
+    /integer|Failed/);
 });
 
 test('summarize web page sends bounded fixture text to the model and splits the reply', async () => {

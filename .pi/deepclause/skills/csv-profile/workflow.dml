@@ -1,0 +1,52 @@
+% Profile one CSV file. Python computes every number and the Markdown table; the
+% model only writes observations grounded in that profile.
+workflow(_{
+    name:"CSV profile",
+    goal:"wf_csv_profile_run",
+    description:"Profile a CSV file: column types, nulls, uniqueness, numeric ranges and top values in a table, plus model observations that use only those numbers.",
+    inputs:[
+        _{name:"File",type:file,description:"Workspace-relative CSV file (max 8 MiB, up to 64 columns)"},
+        _{name:"MaxRows",type:integer,description:"Rows used for statistics (1..50000); scanning stops there",default:1000},
+        _{name:"TopN",type:integer,description:"Top values per column (1..20)",default:5}
+    ],
+    outputs:[
+        _{name:"Report",type:string,description:"Markdown table plus observations"},
+        _{name:"Profile",type:string,description:"Full profile as JSON"},
+        _{name:"Notes",type:string,description:"Model observations grounded in the profile"},
+        _{name:"Rows",type:integer,description:"Rows scanned in the file"}
+    ]
+}).
+
+script_file(wf_csv_profile_docs,".pi/deepclause/scripts/docs.py").
+
+wf_csv_profile_run(File,MaxRows,TopN,Report,Profile,Notes,Rows) :-
+    bp_require((integer(MaxRows),MaxRows>=1,MaxRows=<50000),"MaxRows must be 1..50000"),
+    bp_require((integer(TopN),TopN>=1,TopN=<20),"TopN must be 1..20"),
+    number_string(MaxRows,MaxRowsText), number_string(TopN,TopNText),
+    bp_run_script_raw(wf_csv_profile_docs,["csv",File,"--max-rows",MaxRowsText,"--top",TopNText],Profile),
+    atom_json_dict(Profile,Data,[]),
+    bp_ok(Data),
+    get_dict(rowsScanned,Data,Rows0), bp_int_value(Rows0,Rows),
+    get_dict(markdown,Data,Table),
+    get_dict(truncated,Data,Truncated),
+    get_dict(malformedRows,Data,Malformed),
+    wf_csv_profile_prompt(Profile,Table,Truncated,Malformed,Prompt),
+    prompt(Prompt,string(RawNotes)),
+    bp_trim_lines(RawNotes,Notes),
+    (   Truncated == true
+    ->  format(string(Tail),"\n\n_Profile uses the first ~w rows; the file has more._",[MaxRows])
+    ;   Tail=""
+    ),
+    string_concat(Table,"\n\n## Observations\n\n",Head),
+    string_concat(Head,Notes,Body),
+    string_concat(Body,Tail,Report).
+
+wf_csv_profile_prompt(Profile,Table,Truncated,Malformed,Prompt) :-
+    (   Truncated == true -> Trunc="The profile covers only the first rows." ; Trunc="The profile covers every row." ),
+    (   Malformed > 0 -> Bad="Some rows had the wrong field count and were skipped." ; Bad="No malformed rows were found." ),
+    bp_bounded(Profile,8000,Bounded),
+    format(string(Prompt),
+        "You are reviewing a CSV data profile. Write 3-5 short observations for a data owner.~n~nRules:~n- Use only the numbers and column names in the profile; never invent rows, columns, dates or percentages.~n- Mention concrete data-quality risks (nulls, low uniqueness, constant columns, missing values in numeric columns) when present.~n- Do not call the data correct or complete; describe what the profile shows.~n- Plain prose or a short bullet list, no headings.~n~n~w ~w~n~nTABLE:~n~w~n~nPROFILE JSON:~n~w",
+        [Trunc,Bad,Table,Bounded]).
+
+doc(wf_csv_profile_run/7,"wf_csv_profile_run(+File,+MaxRows,+TopN,-Report,-Profile,-Notes,-Rows): exact Python profile plus grounded observations; no fabricated numbers.").

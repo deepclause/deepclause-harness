@@ -38,7 +38,18 @@ bp_error_text(Error,Text) :- term_string(Error,Raw),bp_bounded(Raw,1600,Text).
 % actual strings, not quoted atoms containing serialized JSON.
 bp_json_text(Value,Text) :- atom_json_dict(Raw,Value,[]),(string(Raw)->Text=Raw;atom_string(Raw,Text)).
 
-bp_run_script(Name,Args,Value) :- script_file(Name,Path),bp_run_script_path(Path,Args,Value).
+bp_run_script(Name,Args,Value) :- bp_run_script_raw(Name,Args,Text),atom_json_dict(Text,Value,[]).
+
+% Raw stdout for helpers whose JSON is also a workflow output (no re-encoding).
+bp_run_script_raw(Name,Args,Text) :- script_file(Name,Path),bp_run_script_path_text(Path,Args,Text).
+
+bp_run_script_path_text(Path,Args,Text) :-
+    maplist(bp_argv_text,Args,Argv),
+    exec(bash(argv:["python3",Path|Argv],timeoutMs:15000),Result),
+    (   get_dict(exitCode,Result,0)
+    ->  get_dict(stdout,Result,Text)
+    ;   get_dict(stderr,Result,Error),throw(error(script_failed(Path,Error),bp_run_script_raw/3))
+    ).
 bp_run_script_path(Path,Args,Value) :-
     exec(bash(argv:["python3",Path|Args],timeoutMs:15000),Result),
     ( get_dict(exitCode,Result,0)
@@ -152,13 +163,30 @@ join_lines([Line|Rest],Out) :-
     string_concat(Line,"\n",Head),
     string_concat(Head,Tail,Out).
 
-% Split a model reply on a marker line (case-insensitive) such as `POINTS:`.
-split_marked(Lines,Before,After) :-
+% Split a model reply on a marker line (case-insensitive), e.g. `POINTS:`.
+split_marker(Lines,Label,Before,After) :-
+    string_upper(Label,Marker),
     upper_lines(Lines,Upper),
-    (   append(UpperBefore,[Marker|UpperAfter],Upper), Marker=="POINTS:"
+    (   append(UpperBefore,[Marker|_],Upper)
     ->  length(UpperBefore,N), length(Before,N), append(Before,[_|After],Lines)
     ;   Before=Lines, After=[]
     ).
+
+split_marked(Lines,Before,After) :- split_marker(Lines,"POINTS:",Before,After).
+
+% Split a labelled reply into sections, in order. Markers are line labels such
+% as "POINTS:"; splitting stays in line-space until the end, so joining cannot
+% introduce empty lines for the next split.
+split_sections(Lines,[],[Lines]).
+split_sections(Lines,[Marker|Rest],[Before|Sections]) :-
+    split_marker(Lines,Marker,Before,After),
+    split_sections(After,Rest,Sections).
+
+% Join and trim one section produced by split_sections/3.
+section_text(Lines,Text) :-
+    join_lines(Lines,Joined),
+    bp_trim_lines(Joined,Text).
+
 
 upper_lines([],[]).
 upper_lines([Line|Rest],[Upper|Uppers]) :-
@@ -170,3 +198,20 @@ bp_net_flags(_,[]).
 
 bp_strip_summary_label([Line|Rest],Rest) :- string_upper(Line,Upper), Upper=="SUMMARY:", !.
 bp_strip_summary_label(Lines,Lines).
+
+% JSON numbers may arrive as integers or floats; workflow integer outputs are
+% exact. Strings that are not integers are refused, not guessed.
+bp_int_value(Value,Integer) :-
+    (   integer(Value) -> Integer=Value
+    ;   float(Value), float_integer_part(Value,Part), float_fractional_part(Value,Frac), Frac=:=0 -> Integer is round(Part)
+    ;   string(Value), sub_string(Value,_,_,_, ".") -> throw(error(type_error(integer,Value),bp_int_value/2))
+    ;   string(Value) -> number_string(Integer,Value)
+    ;   throw(error(type_error(integer,Value),bp_int_value/2))
+    ).
+
+% Turn a helper's {ok:false,error:...} into a thrown, reportable workflow error.
+bp_ok(Result) :-
+    (   get_dict(ok,Result,true) -> true
+    ;   get_dict(error,Result,Why) -> throw(error(result_error(Why),bp_ok/1))
+    ;   throw(error(invalid_result, bp_ok/1))
+    ).

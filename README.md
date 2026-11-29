@@ -70,12 +70,23 @@ reported as a failure, never replaced with model knowledge.
 - Selected Markdown instructions explicitly supplied to workers; no automatic parent-transcript inheritance.
 - Durable SDK inbox delivery while serve is alive, including with no browser/SSE connection.
 - Deterministic file watches and explicitly requested, finite model schedules.
-- Seven bundled workflows (each with typed inputs, descriptions and tests):
-  - **Summarize web page** — one bounded `http(s)` fetch, then a source-grounded summary and key points.
-  - **News feed digest** — explicit RSS/Atom feeds, deduped and date-sorted, with a brief that cites the retrieved items.
-  - **Text statistics** — exact byte/character/line/word counts through linked Python.
-  - **Uppercase text** — the smallest authoring template.
-  - **Send Agent message**, **List receiving Agents**, **Broadcast message** — Agent messaging and discovery.
+- Eleven bundled workflows (typed inputs, descriptions and tests). Run them from
+  the sidebar or the CLI; the first six need no network:
+
+  | Workflow | What it does |
+  | --- | --- |
+  | **Summarize document** | Exact counts from linked Python, then a grounded summary, key points and open questions. |
+  | **Extract actions and decisions** | Explicit actions, decisions and open questions only; no invented owners or dates. |
+  | **CSV profile** | Exact column statistics and a Markdown table from Python, plus model observations that may use only those numbers. |
+  | **Budget portfolio (CLP)** | `clpfd` solves the maximum-value selection under a budget (mandatory items included); the model explains it. |
+  | **Text statistics** | Exact byte/character/line/word counts. |
+  | **Uppercase text** | The smallest authoring template. |
+  | **Summarize web page** | One bounded `http(s)` fetch, then a source-grounded summary and key points. |
+  | **News feed digest** | Explicit RSS/Atom feeds, deduped and date-sorted, with a brief that cites the retrieved items. |
+  | **Send Agent message**, **List receiving Agents**, **Broadcast message** | Agent messaging and discovery. |
+
+  Sample inputs live in `examples/inputs/` (`meeting-notes.md`, `sales.csv`,
+  `budget-items.json`).
 
 Try:
 

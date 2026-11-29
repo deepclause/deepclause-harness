@@ -1,8 +1,34 @@
 {
   "v": 1,
   "generatedBy": "deepclause-harness",
-  "harnessSha256": "f5e7dc394679c326f990207910aeaf57492b0d3a3bc5c5d984a8eb14a2ec40cc",
+  "harnessSha256": "16f75522498ee09206a3955ab330d753acc700fe0a255b293de7cc17553b6eb8",
   "workflows": [
+    {
+      "name": "Extract actions and decisions",
+      "source": {
+        "path": ".pi/deepclause/skills/action-items/workflow.dml",
+        "sha256": "3ed6a3b98e53979e7d9fc8f3beb13dc575d14b6cde5138804367ed0a30052266"
+      },
+      "assets": [
+        {
+          "path": ".pi/deepclause/scripts/docs.py",
+          "sha256": "047ad76c7042235ee27551b569b249253e81e2a8f18fd154dc31231ec1a853ea"
+        }
+      ],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
     {
       "name": "Send Agent message",
       "source": {
@@ -12,7 +38,7 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -33,7 +59,85 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Budget portfolio (CLP)",
+      "source": {
+        "path": ".pi/deepclause/skills/budget-portfolio/workflow.dml",
+        "sha256": "1de1f145f5c18db57111588c6e1ac91b9f731859e0854c1bc29e820b06bf095a"
+      },
+      "assets": [
+        {
+          "path": ".pi/deepclause/scripts/docs.py",
+          "sha256": "047ad76c7042235ee27551b569b249253e81e2a8f18fd154dc31231ec1a853ea"
+        }
+      ],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "CSV profile",
+      "source": {
+        "path": ".pi/deepclause/skills/csv-profile/workflow.dml",
+        "sha256": "9ce0abf83a4075201fee5e3be868d993faaf228d0750135816f1b4a64d3d56f4"
+      },
+      "assets": [
+        {
+          "path": ".pi/deepclause/scripts/docs.py",
+          "sha256": "047ad76c7042235ee27551b569b249253e81e2a8f18fd154dc31231ec1a853ea"
+        }
+      ],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Summarize document",
+      "source": {
+        "path": ".pi/deepclause/skills/doc-summary/workflow.dml",
+        "sha256": "6f37165957f168fb897ba982fb1afa9f46282c25286e1d93b007d34a8df802ff"
+      },
+      "assets": [
+        {
+          "path": ".pi/deepclause/scripts/docs.py",
+          "sha256": "047ad76c7042235ee27551b569b249253e81e2a8f18fd154dc31231ec1a853ea"
+        }
+      ],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -59,7 +163,7 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -80,7 +184,7 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -110,7 +214,7 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -131,7 +235,7 @@
       "assets": [],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",
@@ -157,7 +261,7 @@
       ],
       "dependency": {
         "path": ".pi/deepclause/lib/policy.dml",
-        "sha256": "57b98a2053b7b4f85f4b3ca51ac97c1b2c812abf63bc1c7c40bfe382d8773a95",
+        "sha256": "116ef824cfe377c678bb239bfb3593a3a89297418cc04ba1dda632391eed1d29",
         "exports": [
           "bp_authorize/2",
           "bp_require/2",

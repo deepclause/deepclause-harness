@@ -1,0 +1,51 @@
+% Extract explicit commitments, decisions and open questions from notes. The
+% model may not invent owners, dates or decisions that are not stated.
+workflow(_{
+    name:"Extract actions and decisions",
+    goal:"wf_action_items_run",
+    description:"Read meeting notes or a transcript and list only explicit action items, decisions and open questions, with a short summary.",
+    inputs:[
+        _{name:"File",type:file,description:"Workspace-relative UTF-8 notes or transcript (max 8 MiB)"},
+        _{name:"Focus",type:string,description:"Optional topic to prioritise; empty extracts everything stated",default:""}
+    ],
+    outputs:[
+        _{name:"Summary",type:string,description:"Two-sentence context"},
+        _{name:"Actions",type:string,description:"Only explicit commitments, one per line"},
+        _{name:"Decisions",type:string,description:"Only explicit decisions, one per line"},
+        _{name:"OpenQuestions",type:string,description:"Questions left unresolved"},
+        _{name:"Words",type:integer,description:"Exact word count of the source"}
+    ]
+}).
+
+script_file(wf_action_items_docs,".pi/deepclause/scripts/docs.py").
+
+wf_action_items_run(File,Focus,Summary,Actions,Decisions,OpenQuestions,Words) :-
+    bp_require((string(Focus),string_length(Focus,N),N=<200),"Focus must be at most 200 characters"),
+    bp_run_script(wf_action_items_docs,["stats",File],Stats),
+    bp_ok(Stats),
+    get_dict(words,Stats,Words0), bp_int_value(Words0,Words),
+    bp_run_script(wf_action_items_docs,["text",File,"--max-chars","16000"],TextResult),
+    bp_ok(TextResult),
+    get_dict(text,TextResult,RawText),
+    bp_safe_text(RawText,SafeText),
+    wf_action_items_prompt(Focus,SafeText,Prompt),
+    prompt(Prompt,string(Raw)),
+    split_string(Raw,"\n"," \t\r",Lines),
+    split_sections(Lines,["ACTIONS:","DECISIONS:","QUESTIONS:"],[SummaryLines,ActionLines,DecisionLines,QuestionLines]),
+    bp_strip_summary_label(SummaryLines,SummaryClean),
+    section_text(SummaryClean,Summary),
+    section_text(ActionLines,Actions),
+    section_text(DecisionLines,Decisions),
+    section_text(QuestionLines,OpenQuestions).
+
+wf_action_items_prompt("",Text,Prompt) :-
+    !,
+    format(string(Prompt),
+        "Extract structured notes from the document below.~n~nRules:~n- List only explicit actions, decisions and questions; never infer an owner, date or decision.~n- Preserve names and wording where they matter; keep each line to one item.~n- If a section has nothing stated, write exactly: None stated.~n~nReply in exactly this format, with no other text:~nSUMMARY:~n<2 sentences of context>~nACTIONS:~n- <action>~nDECISIONS:~n- <decision>~nQUESTIONS:~n- <open question>~n~nDOCUMENT:~n~w",
+        [Text]).
+wf_action_items_prompt(Focus,Text,Prompt) :-
+    format(string(Prompt),
+        "Extract structured notes from the document below, prioritising this focus: ~w.~n~nRules:~n- List only explicit actions, decisions and questions; never infer an owner, date or decision.~n- Preserve names and wording where they matter; keep each line to one item.~n- If a section has nothing stated, write exactly: None stated.~n~nReply in exactly this format, with no other text:~nSUMMARY:~n<2 sentences of context>~nACTIONS:~n- <action>~nDECISIONS:~n- <decision>~nQUESTIONS:~n- <open question>~n~nDOCUMENT:~n~w",
+        [Focus,Text]).
+
+doc(wf_action_items_run/7,"wf_action_items_run(+File,+Focus,-Summary,-Actions,-Decisions,-OpenQuestions,-Words): explicit extractions only; no invented owners, dates or decisions.").
