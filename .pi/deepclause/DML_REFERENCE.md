@@ -327,3 +327,23 @@ System library imports use `:- use_module(library(...)).` Unknown directives are
 reported ignored. consult/load on user DML are user load actions, not authoring
 edits; do not bypass tracked transactions. The user controls sandbox requirements.
 No compiler translates Markdown to DML. Author valid DML and test it directly.
+
+## Effects inside branches
+
+Host effects (`exec/2`, `run_script/3`, `prompt/N`, `task/N`, `agent_send/3`,
+workflow calls) belong at the **top level of a clause body**. When such a call
+sits inside the branch of an `-> ;` construct, bindings made after the effect
+can be lost even though the goal "succeeds". This is why the bundled network
+workflows fetch first, then branch in a separate pure predicate:
+
+```prolog
+fetch_one(URL, Items, Failure) :-
+    authorize(URL),
+    fetch(URL, Result),          % effect, top level
+    classify(Result, Items, Failure).   % pure; may use -> ; freely
+
+classify(Result, Items, []) :- get_dict(ok, Result, true), !, ...
+classify(Result, [], [Note]) :- ...
+```
+
+Prefer two clauses (or a pure helper) over wrapping an effect in a branch.

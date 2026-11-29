@@ -45,3 +45,23 @@ From the workspace root:
 4. Explain exactly what changed, how users invoke it, and any unverified behavior.
 
 Users run workflows from serve's chooser or ask the agent to use `run_workflow`. Adding files requires explicit assembly and safe server restart; the running server does not hot-reload.
+
+## Effects inside branches
+
+Host effects (`exec/2`, `run_script/3`, `prompt/N`, `task/N`, `agent_send/3`,
+workflow calls) belong at the **top level of a clause body**. When such a call
+sits inside the branch of an `-> ;` construct, bindings made after the effect
+can be lost even though the goal "succeeds". This is why the bundled network
+workflows fetch first, then branch in a separate pure predicate:
+
+```prolog
+fetch_one(URL, Items, Failure) :-
+    authorize(URL),
+    fetch(URL, Result),          % effect, top level
+    classify(Result, Items, Failure).   % pure; may use -> ; freely
+
+classify(Result, Items, []) :- get_dict(ok, Result, true), !, ...
+classify(Result, [], [Note]) :- ...
+```
+
+Prefer two clauses (or a pure helper) over wrapping an effect in a branch.
