@@ -8,6 +8,7 @@ bp_policy(schedule,_,allow).
 bp_policy(workflow,_,allow).
 bp_policy(message,_,allow).
 bp_policy(network,_,allow).
+bp_policy(display,_,allow).
 
 bp_authorize(Operation,Subject) :-
     ( once(bp_policy(Operation,Subject,Decision)) -> true
@@ -74,6 +75,48 @@ bp_argv_text(Value,Text) :-
     ;   atom(Value) -> atom_string(Value,Text)
     ;   number(Value) -> number_string(Value,Text)
     ;   throw(error(type_error(atomic,Value),bp_run_script_timed/4))
+    ).
+
+% Inline presentation is a display action, not a file read grant. The host
+% validates the workspace path, MIME and size before anything is rendered.
+bp_show_media(Path,Caption,Status) :-
+    bp_display_path(Path),
+    bp_display_caption(Caption,Text),
+    bp_authorize(display,Path),
+    % Captions need SDK 0.7.1+; fall back to the 0.7.0 media output.
+    (   catch(display_media(Path,Text),error(existence_error(procedure,_),_),fail)
+    ->  true
+    ;   output(media{path:Path})
+    ),
+    format(string(Status),"Displayed ~w to the user.",[Path]).
+
+bp_show_html(Path,Caption,Status) :-
+    bp_display_path(Path),
+    (   sub_atom(Path,_,_,0,'.html') ; sub_atom(Path,_,_,0,'.htm') ),
+    bp_display_caption(Caption,Text),
+    bp_authorize(display,Path),
+    (   catch(display_html(Path,Text),error(existence_error(procedure,_),_),fail)
+    ->  true
+    ;   output(html(Path))
+    ),
+    format(string(Status),"Displayed ~w as a sandboxed miniapp.",[Path]).
+
+bp_display_path(Path) :-
+    bp_require((string(Path),string_length(Path,N),N>0,N=<512),"Path must be a workspace-relative file"),
+    bp_require((sub_string(Path,0,1,_,First),First\=="-"),"Path must not start with '-'"),
+    bp_require((contains(Path,"..")->fail;true),"Path must not contain '..'"),
+    bp_require((contains(Path,"\\")->fail;true),"Use forward slashes in workspace paths").
+
+contains(Text,Needle) :- sub_string(Text,_,_,_,Needle).
+
+bp_display_caption(Caption,Text) :-
+    (   var(Caption) -> Text=""
+    ;   string(Caption) -> Text=Caption
+    ;   atom(Caption) -> atom_string(Caption,Text)
+    ;   Text=""
+    ),
+    (   string_length(Text,N), N =< 200 -> true
+    ;   throw(error(invalid_request(caption),"Caption must be at most 200 characters"))
     ).
 
 % This permits an attempt, not receipt: the host checks the destination's

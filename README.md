@@ -92,9 +92,9 @@ Sample inputs live in [`examples/inputs`](examples/inputs). Each bundle has a
 
 `deepclause serve` hosts one Work Agent and the workflow catalogue.
 
-- The **Agent** gets 12 bounded tools: Shell, Delegate, Tasks, Cancel, Watch,
-  Schedule, Skills, LoadSkill, Preview, ReceivingAgents, SendMessage,
-  BroadcastMessage. Workers are tool-free analysis or guarded workspace
+- The **Agent** gets 14 bounded tools: Shell, Delegate, Tasks, Cancel, Watch,
+  Schedule, Skills, LoadSkill, Preview, ShowMedia, ShowHtml, ReceivingAgents,
+  SendMessage, BroadcastMessage. Workers are tool-free analysis or guarded workspace
   profiles; neither can delegate or schedule.
 - **Workflows** are typed entry points with declarations, descriptions and
   defaults. A run pins its code, linked assets and inputs, so later edits cannot

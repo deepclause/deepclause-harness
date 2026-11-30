@@ -110,7 +110,7 @@ function assistantText(events){return events.filter(event=>['answer','stream','o
 test('Work contract, catalog, shared script links and no ambient host tool exposure',async()=>{
   const {repl,scripted} = await open();
   const spec = await repl.workSpec();
-  assert.equal(spec.shell.tools.length,12); assert.deepEqual(spec.shell.hostTools,[]);
+  assert.equal(spec.shell.tools.length,14); assert.deepEqual(spec.shell.hostTools,[]);
   assert.deepEqual(spec.shell.workflows.filter(w=>w.name!=='TEST PROBE').map(w=>w.name),
     ['Extract actions and decisions','Send Agent message','Broadcast message','Budget portfolio (CLP)',
      'CSV profile','Diff review','Summarize document','News feed digest','Release notes from git',
@@ -147,6 +147,21 @@ test('Preview bridges only explicit host publication permission and validates ac
   const disabled = await open();
   const events = await probe(disabled.repl,'bp_preview("open",3000,R),answer(R)');
   assert.equal(events.find(e=>e.workflow)?.workflow.result.status,'failed');
+});
+
+test('ShowMedia and ShowHtml emit inline presentation events and refuse traversal',async()=>{
+  const {repl}=await open();
+  const media=await probe(repl,'bp_show_media("charts/revenue.png","Revenue",S),answer(S)');
+  const shown=media.find(e=>e.type==='media');
+  assert.equal(shown?.media?.caption,'Revenue');assert.equal(shown?.media?.path,'charts/revenue.png');
+  const html=await probe(repl,'bp_show_html("app/index.html","Explorer",S),answer(S)');
+  const frame=html.find(e=>e.type==='html');
+  assert.equal(frame?.html?.caption,'Explorer');assert.equal(frame?.html?.path,'app/index.html');
+  for(const [goal,kind] of [['bp_show_media("../secret.png","x",S),answer(S)','media'],['bp_show_html("notes.txt","x",S),answer(S)','html']]){
+    const blocked=await probe(repl,goal);
+    assert.equal(blocked.find(e=>e.workflow)?.workflow.result?.ok,false,JSON.stringify(blocked));
+    assert.ok(!blocked.some(e=>e.type===kind),'refused presentations must not emit events');
+  }
 });
 
 test('nested executable-skill adapter validates inputs and invokes the same guarded entry',async()=>{
