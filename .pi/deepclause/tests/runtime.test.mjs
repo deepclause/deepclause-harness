@@ -114,6 +114,7 @@ test('Work contract, catalog, shared script links and no ambient host tool expos
   assert.deepEqual(spec.shell.workflows.filter(w=>w.name!=='TEST PROBE').map(w=>w.name),
     ['Extract actions and decisions','Send Agent message','Broadcast message','Budget portfolio (CLP)',
      'CSV profile','Diff review','Summarize document','News feed digest','Release notes from git',
+     'Image understanding',
      'List receiving Agents','Text statistics','Uppercase text','Summarize web page','Weekly brief']);
   noErrors(await collect(repl.prompt('Hello')));
   assert.ok(scripted.requests[0].messages.some(m=>m.content.includes('Installed skill catalog') && m.content.includes('workspace-tools')));

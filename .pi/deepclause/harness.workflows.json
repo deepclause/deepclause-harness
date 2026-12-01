@@ -1,7 +1,7 @@
 {
   "v": 1,
   "generatedBy": "deepclause-harness",
-  "harnessSha256": "0cd2f81bf2a48cc8cf8abafb6fcd85b07cc8bf0a322f6bd3d9365226213c3605",
+  "harnessSha256": "74d27ad4306b96e318c1aa28dc0dbd01e0099a846ec5615d6dea8a5ed771af05",
   "workflows": [
     {
       "name": "Extract actions and decisions",
@@ -201,6 +201,27 @@
       "source": {
         "path": ".pi/deepclause/skills/git-release-notes/workflow.dml",
         "sha256": "d89fe3804a86a9e041429aa65e92f62794f44fe90a6108a1188de1fec8e97fc6"
+      },
+      "assets": [],
+      "dependency": {
+        "path": ".pi/deepclause/lib/policy.dml",
+        "sha256": "008661e855ae4f2ceef0fac7def4dccb8e93ad86477967c794418adc919f317a",
+        "exports": [
+          "bp_authorize/2",
+          "bp_require/2",
+          "bp_json_text/2",
+          "bp_run_script_path/3",
+          "bp_send_message/3",
+          "bp_receiving_agents/1",
+          "bp_broadcast_message/2"
+        ]
+      }
+    },
+    {
+      "name": "Image understanding",
+      "source": {
+        "path": ".pi/deepclause/skills/image-understanding/workflow.dml",
+        "sha256": "7a0ca77ac075633e3d8d01c3b0d9f4d1d384aed8da282a50133706d2e523fb07"
       },
       "assets": [],
       "dependency": {

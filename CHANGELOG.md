@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **ShowMedia / ShowHtml tools.** The Agent can present an image/video
+  (`display_media/2`) or a sandboxed workspace HTML miniapp
+  (`display_html/2`) inline, with path validation and a `display` policy hook.
+- **Image understanding workflow.** Attach one workspace image
+  (`read_media/2` + `attach_media/1`) and run an ordinary typed task about it:
+  describe, extract visible text, interpret a chart, check a UI. Needs an
+  image-capable model; refuses non-image paths and traversal.
+- Tool count 12 → 14; sample image at `examples/inputs/sample.png`.
+
 ## 0.1.0 — 2026-11-29
 
 First release of the harness as a reusable package.

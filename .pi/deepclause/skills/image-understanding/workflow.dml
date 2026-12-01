@@ -1,0 +1,55 @@
+% Generic image understanding: attach one workspace image to the model memory,
+% then run an ordinary typed task about it. No network and no separate vision
+% connector: the active model must accept images.
+workflow(_{
+    name:"Image understanding",
+    goal:"wf_image_understanding_run",
+    description:"Attach one workspace image (png, jpg, jpeg, gif, webp or svg) and answer a focused question about it: describe, extract text, spot differences, interpret a chart, and so on.",
+    inputs:[
+        _{name:"File",type:file,description:"Workspace-relative image: .png, .jpg, .jpeg, .gif, .webp or .svg"},
+        _{name:"Question",type:string,description:"What to determine from the image; be specific about the evidence you need",default:"Describe the image and list any notable details, visible text or anomalies."},
+        _{name:"Detail",type:string,description:"Optional extra instruction, for example 'answer as a table' or 'quote all visible text'",default:""}
+    ],
+    outputs:[
+        _{name:"Answer",type:string,description:"The model's answer, grounded in the attached image"},
+        _{name:"Notes",type:string,description:"Which file and MIME type were attached"}
+    ]
+}).
+
+wf_image_understanding_run(File,Question,Detail,Answer,Notes) :-
+    bp_require((string(File),string_length(File,N),N>0,N=<512),"File must be a workspace-relative image path"),
+    bp_require((sub_string(File,0,1,_,First),First\=="-"),"File must not start with '-'"),
+    bp_require((contains(File,"..")->fail;true),"File must not contain '..'"),
+    bp_require((contains(File,"\\")->fail;true),"Use forward slashes in workspace paths"),
+    wf_image_understanding_extension(File),
+    bp_require((string(Question),string_length(Question,Q),Q>0,Q=<2000),"Question must be 1..2000 characters"),
+    bp_require((string(Detail),string_length(Detail,D),D=<1000),"Detail must be at most 1000 characters"),
+    read_media(File,Media),
+    attach_media(Media),
+    wf_image_understanding_prompt(Question,Detail,Prompt),
+    task(Prompt,string(Answer)),
+    Media=media(_,Mime),
+    format(string(Notes),"Attached ~w (~w).",[File,Mime]).
+
+wf_image_understanding_extension(File) :-
+    (   sub_atom(File,_,_,0,'.png') ; sub_atom(File,_,_,0,'.PNG')
+    ;   sub_atom(File,_,_,0,'.jpg') ; sub_atom(File,_,_,0,'.JPG')
+    ;   sub_atom(File,_,_,0,'.jpeg'); sub_atom(File,_,_,0,'.JPEG')
+    ;   sub_atom(File,_,_,0,'.gif') ; sub_atom(File,_,_,0,'.GIF')
+    ;   sub_atom(File,_,_,0,'.webp'); sub_atom(File,_,_,0,'.WEBP')
+    ;   sub_atom(File,_,_,0,'.svg') ; sub_atom(File,_,_,0,'.SVG')
+    ),
+    !.
+wf_image_understanding_extension(File) :-
+    throw(error(invalid_request(File),"Only png, jpg, jpeg, gif, webp and svg images are supported")).
+
+wf_image_understanding_prompt(Question,Detail,Prompt) :-
+    (   Detail == ""
+    ->  Extra=""
+    ;   format(string(Extra),"~nAdditional instruction: ~w",[Detail])
+    ),
+    format(string(Prompt),
+        "Answer the question using ONLY what is visible in the attached image.~n~nRules:~n- Do not guess objects, people, numbers or text that you cannot actually see.~n- If something is unreadable or ambiguous, say so plainly.~n- Quote visible text exactly when it matters; do not invent a source or context.~n- Keep the answer proportionate to the question.~n~nQuestion: ~w~w",
+        [Question,Extra]).
+
+doc(wf_image_understanding_run/5,"wf_image_understanding_run(+File,+Question,+Detail,-Answer,-Notes): attach one image and answer a typed task about it; requires an image-capable model.").

@@ -37,6 +37,7 @@ shell(_{
         _{name:"Summarize document",goal:"bp_wf_doc_summary_0",description:"Read one workspace text/Markdown file, report exact size counts, and summarize it in the requested style with key points and open questions.",inputs:[_{name:"File",type:"file",description:"Workspace-relative UTF-8 text or Markdown file (max 8 MiB)"},_{name:"Style",type:"string",description:"Audience/style hint, for example executive, engineer, bullets",default:"executive"},_{name:"MaxWords",type:"integer",description:"Target summary length in words; 0 chooses automatically",default:0}],outputs:[_{name:"Title",type:"string",description:"First heading or first line"},_{name:"Summary",type:"string",description:"Requested-style summary grounded in the file"},_{name:"KeyPoints",type:"string",description:"Bullet lines with the most important facts"},_{name:"Questions",type:"string",description:"Open questions the document does not answer"},_{name:"Words",type:"integer",description:"Exact word count"},_{name:"ReadingMinutes",type:"integer",description:"Estimated reading time at 200 words/minute"}]},
         _{name:"News feed digest",goal:"bp_wf_feed_digest_0",description:"Fetch the listed RSS/Atom feeds with bounded time/size, dedupe and date-sort their items, then write a short brief that cites the outlet and links for every claim.",inputs:[_{name:"Feeds",type:"string",description:"One http(s) RSS or Atom URL per line (max 8). Public business/tech feeds by default.",default:"https://feeds.bbci.co.uk/news/business/rss.xml\nhttps://hnrss.org/frontpage\nhttps://feeds.arstechnica.com/arstechnica/index"},_{name:"Topic",type:"string",description:"Optional case-insensitive filter; empty keeps every item",default:""},_{name:"MaxItems",type:"integer",description:"Items kept after dedupe and filtering (1..20)",default:10},_{name:"AllowPrivate",type:"boolean",description:"Allow loopback/private feed hosts (LAN only)",default:false}],outputs:[_{name:"Brief",type:"string",description:"Grounded prose with outlet names and links"},_{name:"Items",type:"string",description:"Numbered items with date, outlet and URL"},_{name:"Sources",type:"string",description:"Newline-separated item URLs"},_{name:"FetchedAt",type:"string",description:"UTC retrieval time"}]},
         _{name:"Release notes from git",goal:"bp_wf_git_release_notes_0",description:"Read recent commits from a local git repository and write grouped release notes that cite the actual commit subjects and short hashes.",inputs:[_{name:"Repo",type:"string",description:"Workspace-relative repository path",default:"."},_{name:"Since",type:"string",description:"Git --since expression, for example '14 days ago' or '2026-11-01'",default:"14 days ago"},_{name:"Version",type:"string",description:"Optional version heading, for example 0.1.0",default:""},_{name:"MaxCommits",type:"integer",description:"Commit limit (1..200)",default:100}],outputs:[_{name:"Notes",type:"string",description:"Grouped release notes citing commits"},_{name:"Commits",type:"string",description:"Numbered commit list with short hashes and dates"},_{name:"CommitCount",type:"integer",description:"Commits found in the range"},_{name:"Range",type:"string",description:"The range that was read"}]},
+        _{name:"Image understanding",goal:"bp_wf_image_understanding_0",description:"Attach one workspace image (png, jpg, jpeg, gif, webp or svg) and answer a focused question about it: describe, extract text, spot differences, interpret a chart, and so on.",inputs:[_{name:"File",type:"file",description:"Workspace-relative image: .png, .jpg, .jpeg, .gif, .webp or .svg"},_{name:"Question",type:"string",description:"What to determine from the image; be specific about the evidence you need",default:"Describe the image and list any notable details, visible text or anomalies."},_{name:"Detail",type:"string",description:"Optional extra instruction, for example 'answer as a table' or 'quote all visible text'",default:""}],outputs:[_{name:"Answer",type:"string",description:"The model's answer, grounded in the attached image"},_{name:"Notes",type:"string",description:"Which file and MIME type were attached"}]},
         _{name:"List receiving Agents",goal:"bp_wf_receiving_agents_0",description:"List live Work Agents with incoming messages enabled. Busy Agents remain eligible; this snapshot does not reserve delivery or reopen saved Agents.",inputs:[],outputs:[_{name:"Agents",type:"string"}]},
         _{name:"Text statistics",goal:"bp_wf_text_tools_0",description:"Count an existing UTF-8 file without modifying it.",inputs:[_{name:"File",type:"file"}],outputs:[_{name:"Report",type:"string"}]},
         _{name:"Uppercase text",goal:"bp_wf_uppercase_text_0",description:"Uppercase supplied text deterministically.",inputs:[_{name:"Text",type:"string"}],outputs:[_{name:"Upper",type:"string"}]},
@@ -1082,6 +1083,46 @@ wf_git_release_notes_prompt(CommitLines,Version,GitRange,Prompt) :-
 
 doc(wf_git_release_notes_run/8,"wf_git_release_notes_run(+Repo,+Since,+Version,+MaxCommits,-Notes,-Commits,-CommitCount,-Range): git history only; no invented changes.").
 
+% Package: image-understanding
+wf_image_understanding_run(File,Question,Detail,Answer,Notes) :-
+    bp_require((string(File),string_length(File,N),N>0,N=<512),"File must be a workspace-relative image path"),
+    bp_require((sub_string(File,0,1,_,First),First\=="-"),"File must not start with '-'"),
+    bp_require((contains(File,"..")->fail;true),"File must not contain '..'"),
+    bp_require((contains(File,"\\")->fail;true),"Use forward slashes in workspace paths"),
+    wf_image_understanding_extension(File),
+    bp_require((string(Question),string_length(Question,Q),Q>0,Q=<2000),"Question must be 1..2000 characters"),
+    bp_require((string(Detail),string_length(Detail,D),D=<1000),"Detail must be at most 1000 characters"),
+    read_media(File,Media),
+    attach_media(Media),
+    wf_image_understanding_prompt(Question,Detail,Prompt),
+    task(Prompt,string(Answer)),
+    Media=media(_,Mime),
+    format(string(Notes),"Attached ~w (~w).",[File,Mime]).
+
+wf_image_understanding_extension(File) :-
+    (   sub_atom(File,_,_,0,'.png') ; sub_atom(File,_,_,0,'.PNG')
+    ;   sub_atom(File,_,_,0,'.jpg') ; sub_atom(File,_,_,0,'.JPG')
+    ;   sub_atom(File,_,_,0,'.jpeg'); sub_atom(File,_,_,0,'.JPEG')
+    ;   sub_atom(File,_,_,0,'.gif') ; sub_atom(File,_,_,0,'.GIF')
+    ;   sub_atom(File,_,_,0,'.webp'); sub_atom(File,_,_,0,'.WEBP')
+    ;   sub_atom(File,_,_,0,'.svg') ; sub_atom(File,_,_,0,'.SVG')
+    ),
+    !.
+
+wf_image_understanding_extension(File) :-
+    throw(error(invalid_request(File),"Only png, jpg, jpeg, gif, webp and svg images are supported")).
+
+wf_image_understanding_prompt(Question,Detail,Prompt) :-
+    (   Detail == ""
+    ->  Extra=""
+    ;   format(string(Extra),"~nAdditional instruction: ~w",[Detail])
+    ),
+    format(string(Prompt),
+        "Answer the question using ONLY what is visible in the attached image.~n~nRules:~n- Do not guess objects, people, numbers or text that you cannot actually see.~n- If something is unreadable or ambiguous, say so plainly.~n- Quote visible text exactly when it matters; do not invent a source or context.~n- Keep the answer proportionate to the question.~n~nQuestion: ~w~w",
+        [Question,Extra]).
+
+doc(wf_image_understanding_run/5,"wf_image_understanding_run(+File,+Question,+Detail,-Answer,-Notes): attach one image and answer a typed task about it; requires an image-capable model.").
+
 % Package: receiving-agents
 wf_receiving_agents_list(Agents) :- bp_receiving_agents(Agents).
 
@@ -1257,6 +1298,14 @@ bp_skill_auto("git-release-notes").
 
 script_file(bp_skill_git_release_notes,".pi/deepclause/skills/git-release-notes/SKILL.md").
 
+script_file(bp_bundle_image_understanding,".pi/deepclause/skills/image-understanding/workflow.dml").
+
+bp_skill("image-understanding","Attach one workspace image and answer a focused question about it with the active model.",".pi/deepclause/skills/image-understanding/SKILL.md",".pi/deepclause/skills/image-understanding","b8bf7f1e6aebd2774a08af332f04606f797394d16230782f71733ab83c147a0a",["Image understanding"]).
+
+bp_skill_auto("image-understanding").
+
+script_file(bp_skill_image_understanding,".pi/deepclause/skills/image-understanding/SKILL.md").
+
 script_file(bp_bundle_receiving_agents,".pi/deepclause/skills/receiving-agents/workflow.dml").
 
 script_file(bp_bundle_text_tools,".pi/deepclause/skills/text-tools/workflow.dml").
@@ -1346,6 +1395,12 @@ bp_wf_git_release_notes_0(A0,A1,A2,A3,A4,A5,A6,A7) :- bp_authorize(workflow,"Rel
 bp_entry("Release notes from git",bp_wf_git_release_notes_0,[_{name:"Repo",type:"string",description:"Workspace-relative repository path",default:"."},_{name:"Since",type:"string",description:"Git --since expression, for example '14 days ago' or '2026-11-01'",default:"14 days ago"},_{name:"Version",type:"string",description:"Optional version heading, for example 0.1.0",default:""},_{name:"MaxCommits",type:"integer",description:"Commit limit (1..200)",default:100}],[_{name:"Notes",type:"string",description:"Grouped release notes citing commits"},_{name:"Commits",type:"string",description:"Numbered commit list with short hashes and dates"},_{name:"CommitCount",type:"integer",description:"Commits found in the range"},_{name:"Range",type:"string",description:"The range that was read"}]).
 
 bp_execute_workflow("Release notes from git",Values,Result) :- bp_require(bp_input_values([_{name:"Repo",type:"string",description:"Workspace-relative repository path",default:"."},_{name:"Since",type:"string",description:"Git --since expression, for example '14 days ago' or '2026-11-01'",default:"14 days ago"},_{name:"Version",type:"string",description:"Optional version heading, for example 0.1.0",default:""},_{name:"MaxCommits",type:"integer",description:"Commit limit (1..200)",default:100}],Values,[A0,A1,A2,A3]),"Workflow input validation failed"),bp_require(bp_wf_git_release_notes_0(A0,A1,A2,A3,A4,A5,A6,A7),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Notes",type:"string",description:"Grouped release notes citing commits"},_{name:"Commits",type:"string",description:"Numbered commit list with short hashes and dates"},_{name:"CommitCount",type:"integer",description:"Commits found in the range"},_{name:"Range",type:"string",description:"The range that was read"}],[A4,A5,A6,A7],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
+
+bp_wf_image_understanding_0(A0,A1,A2,A3,A4) :- bp_authorize(workflow,"Image understanding"),wf_image_understanding_run(A0,A1,A2,A3,A4).
+
+bp_entry("Image understanding",bp_wf_image_understanding_0,[_{name:"File",type:"file",description:"Workspace-relative image: .png, .jpg, .jpeg, .gif, .webp or .svg"},_{name:"Question",type:"string",description:"What to determine from the image; be specific about the evidence you need",default:"Describe the image and list any notable details, visible text or anomalies."},_{name:"Detail",type:"string",description:"Optional extra instruction, for example 'answer as a table' or 'quote all visible text'",default:""}],[_{name:"Answer",type:"string",description:"The model's answer, grounded in the attached image"},_{name:"Notes",type:"string",description:"Which file and MIME type were attached"}]).
+
+bp_execute_workflow("Image understanding",Values,Result) :- bp_require(bp_input_values([_{name:"File",type:"file",description:"Workspace-relative image: .png, .jpg, .jpeg, .gif, .webp or .svg"},_{name:"Question",type:"string",description:"What to determine from the image; be specific about the evidence you need",default:"Describe the image and list any notable details, visible text or anomalies."},_{name:"Detail",type:"string",description:"Optional extra instruction, for example 'answer as a table' or 'quote all visible text'",default:""}],Values,[A0,A1,A2]),"Workflow input validation failed"),bp_require(bp_wf_image_understanding_0(A0,A1,A2,A3,A4),"Workflow entry returned no solution"),bp_require(bp_output_values([_{name:"Answer",type:"string",description:"The model's answer, grounded in the attached image"},_{name:"Notes",type:"string",description:"Which file and MIME type were attached"}],[A3,A4],Pairs),"Workflow output validation failed"),dict_create(Result,result,Pairs).
 
 bp_wf_receiving_agents_0(A0) :- bp_authorize(workflow,"List receiving Agents"),wf_receiving_agents_list(A0).
 

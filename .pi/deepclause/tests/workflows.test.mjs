@@ -78,16 +78,19 @@ async function fixtureServer() {
 /** Scripted model: records every prompt so tests can assert what it was shown. */
 function model() {
   const prompts = [];
+  const requests = [];
   const summaryAnswer = 'SUMMARY:\nGrounded two-sentence summary of the supplied text.\nPOINTS:\n- First point\n- Second point';
   const actionAnswer = 'SUMMARY:\nMeeting context.\nACTIONS:\n- Ben profiles the importer\nDECISIONS:\n- Ship the import fix\nQUESTIONS:\n- Who owns customer communication?';
   const diffAnswer = 'SUMMARY:\nChanges are small and focused.\nRISKS:\n- report.py rounding can still overflow\nTESTS:\n- Add a rounding test at 0.5';
   const notesAnswer = 'Added\n- Report generator (abc1234)\nFixed\n- Report rounding (def5678)';
+  const imageAnswer = 'A blue square with a white diagonal band.';
   const backend = { complete: async request => {
     const prompt = (request.messages ?? []).map(message => message.content).join('\n');
-    prompts.push(prompt);
+    prompts.push(prompt); requests.push(request);
     const answer = prompt.includes('ACTIONS:') ? actionAnswer
       : prompt.includes('RISKS:') ? diffAnswer
       : prompt.includes('Write release notes') ? notesAnswer
+      : prompt.includes('attached image') ? imageAnswer
       : summaryAnswer;
     // Typed DML outputs are bound through the host's set_result protocol, not
     // from free text; answer exactly like a cooperating model.
@@ -102,7 +105,7 @@ function model() {
     request.onText?.(answer);
     return { text: answer };
   } };
-  return { backend, prompts };
+  return { backend, prompts, requests };
 }
 
 async function open({ root, scripted = model() } = {}) {
@@ -219,6 +222,29 @@ test('budget portfolio refuses an infeasible mandatory set and malformed items',
     /integer|Failed/);
 });
 
+test('image understanding attaches the image and answers a focused question', async () => {
+  const { repl, scripted } = await open();
+  const outputs = await run(repl, 'Image understanding', {
+    File: 'examples/inputs/sample.png',
+    Question: 'What does this image show?',
+    Detail: 'Answer in one sentence.',
+  });
+  assert.match(outputs.Answer, /blue square/i);
+  assert.match(outputs.Notes, /sample\.png \(image\/png\)/);
+  const attached = scripted.requests.some(request => request.messages.some(message => message.media?.some(media => media.mimeType === 'image/png')));
+  assert.ok(attached, 'the model request carries the image reference');
+  const prompt = scripted.prompts.at(-1);
+  assert.match(prompt, /ONLY what is visible in the attached image/);
+  assert.match(prompt, /Answer in one sentence/);
+});
+
+test('image understanding rejects non-image paths before calling the model', async () => {
+  const { repl, scripted } = await open();
+  const before = scripted.requests.length;
+  await assert.rejects(run(repl, 'Image understanding', { File: 'examples/inputs/meeting-notes.md' }), /png|image|Failed/);
+  assert.equal(scripted.requests.length, before);
+});
+
 test('release notes read commits from a local repository', async () => {
   const { root, repl } = await open();
   await gitFixture(root);
@@ -270,9 +296,10 @@ test('diff review reports an empty range without calling the model', async () =>
 test('weekly brief composes the published Summarize document workflow in serve', async () => {
   const root = await workspace();
   const prompts = [];
+  const requests = [];
   const backend = { complete: async request => {
     const prompt = (request.messages ?? []).map(message => message.content).join('\n');
-    prompts.push(prompt);
+    prompts.push(prompt); requests.push(request);
     const answer = prompt.includes('Write a weekly brief')
       ? 'This week: meeting-notes.md records the import decision.'
       : 'SUMMARY:\nGrounded summary of meeting notes.\nPOINTS:\n- Import fix decided';
