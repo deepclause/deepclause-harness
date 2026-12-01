@@ -76,6 +76,7 @@ workflows need network access.
 | **Budget portfolio (CLP)** | Items, Budget, Currency | Exact `clpfd` optimum + a grounded explanation |
 | **Release notes from git** | Repo, Since, Version, MaxCommits | Grouped notes citing real commits |
 | **Diff review** | Repo, Base, Head, MaxLines | Exact line counts + risks and missing tests from the shown diff |
+| **Image understanding** | File, Question, Detail | Attach one image and answer a focused question about it; needs an image-capable model |
 | **Weekly brief** | Directory, MaxFiles | Per-file summaries (via **Summarize document**) combined into one brief |
 | **Text statistics** | File | Exact bytes/characters/lines/words |
 | **Uppercase text** | Text | The smallest authoring template |
