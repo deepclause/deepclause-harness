@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 — 2026-12-02
+
+- The launcher works with the published SDK 0.7.1: when `--harness-root` is not
+  available it provisions the workspace itself and starts `serve` against it.
+  SDK 0.7.2 uses the flag directly.
+- CI installs the SDK locally from `package.json` instead of a pinned global
+  0.7.0, so checks run against the version users get.
+- Docs: `--sdk-path` is framed as unreleased-SDK development, not unpublished
+  0.7.1.
+
 ## 0.3.0 — 2026-12-02
 
 - **`deepclause-harness` command** (installed in `~/.local/bin`): `start` runs the

@@ -15,8 +15,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install DeepClause SDK
-        run: npm install --global deepclause-sdk@0.7.0
+      - name: Install DeepClause SDK (local, from package.json)
+        run: npm install --no-audit --no-fund
       - name: Check the installer (syntax + dry run)
         run: |
           bash -n scripts/install.sh

@@ -35,7 +35,7 @@ Agent sees only the workspace and its `.pi/deepclause/` runtime tree, not the
 harness source checkout. `deepclause-harness doctor`, `workspace`, `model`,
 `login` and `--help` cover the rest. Sandbox, Python, WSL and Windows details are
 in [docs/INSTALL.md](docs/INSTALL.md). For local development against an
-unpublished SDK, add `--sdk-path ../deepclause-sdk`.
+unreleased SDK checkout, add `--sdk-path ../deepclause-sdk`.
 
 ![A finished workflow run with typed outputs](docs/images/run-result.png)
 

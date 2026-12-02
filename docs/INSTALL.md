@@ -112,8 +112,9 @@ back it up first if you keep Agents and runs.
 
 ## Troubleshooting
 
-- **`deepclause-sdk@^0.7.1` not found** — until 0.7.1 is published, install from
-  a checkout: `./scripts/install.sh --sdk-path ../deepclause-sdk`.
+- **Using an unreleased SDK** — install from a checkout:
+  `./scripts/install.sh --sdk-path ../deepclause-sdk`. SDK 0.7.2+ adds
+  `serve --harness-root`; on 0.7.1 the launcher provisions the workspace itself.
 - **Clone denied** — the repository is private: set up an SSH key or
   `gh auth login`, or set `DEEPLCAUSE_REPO` to a reachable URL.
 - **Node too old** — `nvm install 22 && nvm use 22`, or `brew install node@22`.

@@ -204,6 +204,16 @@ async function modelInfo(model, thinking) {
 }
 
 function tty() { return process.stdin.isTTY && process.stdout.isTTY; }
+function versionAtLeast(value, minimum) {
+  if (!value) return false;
+  const a = String(value).replace(/^v/, '').split('.').map(Number);
+  const b = String(minimum).split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] || 0) > (b[i] || 0)) return true;
+    if ((a[i] || 0) < (b[i] || 0)) return false;
+  }
+  return true;
+}
 
 async function login() {
   const cli = sdkCli();
@@ -300,7 +310,12 @@ async function start(flags) {
   try { model = await ensureModel(flags, config); }
   catch (error) { fail(error.message); }
   const cli = sdkCli();
-  const args = [cli, 'serve', '.pi/deepclause/harness.dml', '--workspace', workspace, '--harness-root', harnessRoot];
+  const args = [cli, 'serve', '.pi/deepclause/harness.dml', '--workspace', workspace];
+  // SDK 0.7.2+ can provision from an external root itself; 0.7.1 relies on the
+  // launcher's provisioning above (the workspace already has .pi/deepclause).
+  const sdk = await sdkVersion();
+  if (versionAtLeast(sdk, '0.7.2')) args.push('--harness-root', harnessRoot);
+  else say(dim(`  sdk ${sdk ?? '?'} predates --harness-root; using the launcher-provisioned workspace`));
   args.push('--backend', model.backend || 'pi');
   if (model.model) args.push('--model', model.model);
   if (model.thinking) args.push('--thinking', model.thinking);

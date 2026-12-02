@@ -268,7 +268,7 @@ else
     fi
   fi
   if [ "$DRY" -ne 1 ]; then
-    [ -x "$CLI" ] || die "SDK install failed. If the version is not published yet, install from a checkout with --sdk-path <deepclause-sdk>."
+    [ -x "$CLI" ] || die "SDK install failed. For an unreleased SDK, install from a checkout with --sdk-path <deepclause-sdk>."
     CURRENT_SDK="$("$CLI" --version 2>/dev/null | head -1 | tr -d 'v')"
     [ "$(version_ge "$CURRENT_SDK" "$MIN_SDK")" = "yes" ] || die "Found deepclause-sdk $CURRENT_SDK, need $MIN_SDK or newer (--sdk-version/--sdk-path)."
     ok "deepclause-sdk $CURRENT_SDK (local)"
