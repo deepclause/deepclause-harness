@@ -12,6 +12,7 @@ set -euo pipefail
 
 VERSION="1.0"
 DEFAULT_DIR="${DEEPLCAUSE_HOME:-$HOME/.deepclause/harness}"
+DEFAULT_WORKSPACE="${DEEPLCAUSE_WORKSPACE:-$HOME/.deepclause/workspace}"
 DEFAULT_SDK="^0.7.1"
 MIN_SDK="0.7.1"
 NODE_MIN=22
@@ -19,6 +20,7 @@ PYTHON_MIN="3.10"
 REPO_DEFAULT="git@github.com:deepclause/deepclause-harness.git"
 
 DIR="$DEFAULT_DIR"
+WORKSPACE="$DEFAULT_WORKSPACE"
 REF=""
 SDK_VERSION="$DEFAULT_SDK"
 SDK_PATH=""
@@ -36,7 +38,7 @@ ANIMATE=1
 QUIET=0
 VERBOSE=0
 STEP=0
-TOTAL=8
+TOTAL=9
 LOG_DIR="$HOME/.deepclause"
 LOG_FILE="$LOG_DIR/install.log"
 
@@ -55,6 +57,7 @@ DeepClause Harness installer
 Usage: scripts/install.sh [options]
 
   --dir <path>         Install directory (default: ~/.deepclause/harness)
+  --workspace <path>   Agent workspace (default: ~/.deepclause/workspace)
   --ref <git-ref>      Harness tag/branch to install (default: latest tag)
   --sdk-version <v>    Local SDK semver (default: ^0.7.1)
   --sdk-path <path>    Install the SDK from a local checkout (development)
@@ -65,7 +68,7 @@ Usage: scripts/install.sh [options]
   --verify             Also run the full `npm run check` (needs python)
   --upgrade            Update an existing installation (clean tree required)
   --force              Re-install over a non-harness directory (backs it up)
-  --start              Start `npm start` in the foreground when done
+  --start              Start `deepclause-harness start` in the foreground when done
   --dry-run            Print actions without changing anything
   -y, --yes            Non-interactive; accept safe defaults
   --no-animation       Disable the banner animation
@@ -119,6 +122,7 @@ ART
 while [ $# -gt 0 ]; do
   case "$1" in
     --dir) DIR="${2:?--dir needs a path}"; shift 2 ;;
+    --workspace) WORKSPACE="${2:?--workspace needs a path}"; shift 2 ;;
     --ref) REF="${2:?--ref needs a value}"; shift 2 ;;
     --sdk-version) SDK_VERSION="${2:?--sdk-version needs a value}"; shift 2 ;;
     --sdk-path) SDK_PATH="${2:?--sdk-path needs a path}"; shift 2 ;;
@@ -271,21 +275,39 @@ else
   fi
 fi
 
-# 6 ─ model access -----------------------------------------------------------
+# 6 ─ clean workspace ---------------------------------------------------------
+step "Preparing the clean workspace"
+LAUNCHER="$DIR/bin/deepclause-harness.mjs"
+if [ "$DRY" -eq 1 ]; then
+  say "  \$ node $LAUNCHER workspace init $WORKSPACE"
+else
+  [ -f "$LAUNCHER" ] || die "The harness has no bin/deepclause-harness.mjs (ref too old?)"
+  run node "$LAUNCHER" workspace init "$WORKSPACE" --harness-root "$DIR/.pi/deepclause" >/dev/null || die "Workspace provisioning failed"
+fi
+ok "workspace $WORKSPACE"
+
+# 7 ─ model access -----------------------------------------------------------
 step "Checking model access"
 PI_AUTH="$HOME/.pi/agent/auth.json"
-if [ -s "$PI_AUTH" ]; then
-  ok "pi credentials found"
+if [ -n "$MODEL" ]; then
+  if [ "$DRY" -eq 1 ]; then say "  \$ node $LAUNCHER model set $MODEL"; else
+    run node "$LAUNCHER" model set "$MODEL" ${THINKING:+--thinking "$THINKING"} >/dev/null || die "Model '$MODEL' could not be resolved"
+  fi
+  ok "model: $MODEL${THINKING:+ (thinking $THINKING)} (saved)"
+elif [ -s "$PI_AUTH" ]; then
+  if [ "$DRY" -eq 1 ]; then say "  \$ node $LAUNCHER model adopt"; else
+    run node "$LAUNCHER" model adopt >/dev/null || die "Could not resolve a pi model"
+  fi
+  ok "model: pi's default (saved for serve)"
 elif [ "$DO_LOGIN" -eq 1 ] && [ -t 0 ] && [ "$DRY" -eq 0 ]; then
-  say "  No pi credentials yet; starting \`deepclause login\` (pi's credential store)…"
-  ( cd "$DIR" && "$CLI" login ) || warn "Login did not complete; run 'deepclause login' later"
+  say "  No pi credentials yet; starting the pi-backed login…"
+  node "$LAUNCHER" login || warn "Login did not complete; run 'deepclause-harness login' later"
 else
-  warn "No pi credentials found; run 'deepclause login' or use --backend env with provider credentials"
+  warn "No pi credentials found; run 'deepclause-harness login' (or use --no-login and the env backend)"
 fi
-if [ -n "$MODEL" ]; then ok "model: $MODEL${THINKING:+ (thinking $THINKING)}"; else ok "model: pi's default (override with --model provider/model)"; fi
 say "  ${DIM}Note: the Image understanding workflow needs a model that accepts images.${RESET}"
 
-# 7 ─ validate ---------------------------------------------------------------
+# 8 ─ validate ---------------------------------------------------------------
 step "Validating the harness (no model, no network)"
 if [ "$DRY" -eq 1 ]; then
   say "  \$ python3 .pi/deepclause/scripts/assemble.py --check"
@@ -302,35 +324,43 @@ if [ "$DO_VERIFY" -eq 1 ]; then
   ok "check suite passed"
 fi
 
-# 8 ─ start instructions -----------------------------------------------------
+# 9 ─ start instructions -----------------------------------------------------
 step "Ready"
 PORT_BUSY=0
 if have lsof && lsof -nP -iTCP:8080 -sTCP:LISTEN >/dev/null 2>&1; then PORT_BUSY=1; fi
 if [ "$PORT_BUSY" -eq 1 ]; then warn "Port 8080 already has a listener; serve will fail unless you pass --port."; fi
-MODEL_FLAGS=""
-[ -n "$MODEL" ] && MODEL_FLAGS="$MODEL_FLAGS --model $MODEL"
-[ -n "$THINKING" ] && MODEL_FLAGS="$MODEL_FLAGS --thinking $THINKING"
+BIN_DIR="$HOME/.local/bin"
+SHIM="$BIN_DIR/deepclause-harness"
+if [ "$DRY" -eq 0 ]; then
+  mkdir -p "$BIN_DIR"
+  if [ -f "$SHIM" ] && ! grep -q "$LAUNCHER" "$SHIM" 2>/dev/null; then
+    cp "$SHIM" "$SHIM.bak.$(date +%Y%m%d%H%M%S)"
+  fi
+  printf '#!/bin/sh\nexec node "%s" "$@"\n' "$LAUNCHER" > "$SHIM"
+  chmod +x "$SHIM"
+fi
+PATH_NOTE=""
+case ":$PATH:" in *":$BIN_DIR:"*) ;; *) PATH_NOTE="export PATH=\"$BIN_DIR:\$PATH\"" ;; esac
 
 if [ "$QUIET" -eq 0 ]; then
   printf '\n%s┌─ Start the harness ─────────────────────────────────────────────┐%s\n' "$GREEN" "$RESET"
-  printf '%s│%s  cd %s\n' "$GREEN" "$RESET" "$DIR"
-  printf '%s│%s  npm start%s\n' "$GREEN" "$RESET" "$MODEL_FLAGS"
+  printf '%s│%s  deepclause-harness start\n' "$GREEN" "$RESET"
   printf '%s│%s     sandboxed AgentVM + network (needed by retrieval workflows)\n' "$GREEN" "$RESET"
-  printf '%s│%s  npm run start:local%s\n' "$GREEN" "$RESET" "$MODEL_FLAGS"
-  printf '%s│%s     same harness without network\n' "$GREEN" "$RESET"
+  printf '%s│%s  deepclause-harness start --local\n' "$GREEN" "$RESET"
+  printf '%s│%s     same harness without sandbox or network\n' "$GREEN" "$RESET"
   printf '%s│%s\n' "$GREEN" "$RESET"
+  printf '%s│%s  Workspace: %s\n' "$GREEN" "$RESET" "$WORKSPACE"
   printf '%s│%s  Open the authenticated URL the server prints (http://127.0.0.1:8080/#token=…).\n' "$GREEN" "$RESET"
-  printf '%s│%s  Examples: examples/inputs/ (meeting notes, CSV, budget JSON, sample.png).\n' "$GREEN" "$RESET"
-  printf '%s│%s  Remote:  npm start -- --host 0.0.0.0 --public-url https://… --token-env DC_SERVE_TOKEN\n' "$GREEN" "$RESET"
-  printf '%s│%s  Docs:    README.md · docs/INSTALL.md · ./scripts/install.sh --help\n' "$GREEN" "$RESET"
-  printf '%s└─────────────────────────────────────────────────────────────────┘%s\n\n' "$GREEN" "$RESET"
+  printf '%s│%s  Examples: %s/examples/inputs/ (meeting notes, CSV, budget JSON, sample.png).\n' "$GREEN" "$RESET" "$WORKSPACE"
+  printf '%s│%s  Remote:  deepclause-harness start -- --host 0.0.0.0 --public-url https://… --token-env DC_SERVE_TOKEN\n' "$GREEN" "$RESET"
+  printf '%s│%s  Docs:    README.md · docs/INSTALL.md · deepclause-harness --help\n' "$GREEN" "$RESET"
+  printf '%s└─────────────────────────────────────────────────────────────────┘%s\n' "$GREEN" "$RESET"
+  if [ -n "$PATH_NOTE" ]; then printf '  %sAdd %s to PATH:%s  %s\n\n' "$YELLOW" "$BIN_DIR" "$RESET" "$PATH_NOTE"; else printf '\n'; fi
 fi
 
 if [ "$DRY" -eq 1 ]; then say "${DIM}Dry run only: nothing was installed.${RESET}"; fi
 if [ "$DO_START" -eq 1 ]; then
-  [ "$DRY" -eq 1 ] && { say "Would start: cd $DIR && npm start"; exit 0; }
+  [ "$DRY" -eq 1 ] && { say "Would start: node $LAUNCHER start"; exit 0; }
   say "Starting the harness (Ctrl-C stops it)…"
-  cd "$DIR"
-  # shellcheck disable=SC2086
-  exec npm start $MODEL_FLAGS
+  exec node "$LAUNCHER" start
 fi

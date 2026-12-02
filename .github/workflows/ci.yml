@@ -23,5 +23,7 @@ jobs:
           if command -v shellcheck >/dev/null; then shellcheck -S warning scripts/install.sh; fi
           ./scripts/install.sh --help >/dev/null
           ./scripts/install.sh --dry-run --no-animation --ref main --dir "$RUNNER_TEMP/harness-install"
+          node bin/deepclause-harness.mjs --help >/dev/null
+          node bin/deepclause-harness.mjs version
       - name: Assemble, validate and test (no model, no network)
         run: npm run check

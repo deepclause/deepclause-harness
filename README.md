@@ -20,20 +20,21 @@ gh api repos/deepclause/deepclause-harness/contents/scripts/install.sh \
   -H 'Accept: application/vnd.github.raw' | bash
 ```
 
-The installer puts the harness in **`~/.deepclause/harness`**, installs a local
-`deepclause-sdk` (`^0.7.1`), checks pi credentials, validates the assembly and
-prints the start commands. Then:
+The installer puts the harness source in **`~/.deepclause/harness`**, installs a
+local `deepclause-sdk` (`^0.7.1`), prepares a **clean Agent workspace** in
+`~/.deepclause/workspace`, saves the model (pi login when needed), validates the
+assembly and installs the `deepclause-harness` command in `~/.local/bin`. Then:
 
 ```sh
-cd ~/.deepclause/harness
-npm start          # sandboxed AgentVM + network
-# npm run start:local   same harness without network
-# npm start -- --model provider/model --thinking high
+deepclause-harness start          # sandboxed AgentVM + network
+# deepclause-harness start --local   no sandbox, no network
 ```
 
 Open the authenticated URL it prints (`http://127.0.0.1:8080/#token=…`). The
-sandbox, Python, WSL and Windows details are in
-[docs/INSTALL.md](docs/INSTALL.md). For local development against an
+Agent sees only the workspace and its `.pi/deepclause/` runtime tree, not the
+harness source checkout. `deepclause-harness doctor`, `workspace`, `model`,
+`login` and `--help` cover the rest. Sandbox, Python, WSL and Windows details are
+in [docs/INSTALL.md](docs/INSTALL.md). For local development against an
 unpublished SDK, add `--sdk-path ../deepclause-sdk`.
 
 ![A finished workflow run with typed outputs](docs/images/run-result.png)
@@ -75,16 +76,17 @@ through pi or `--backend env`. The installer handles the SDK and the harness;
 the harness never asks for keys or chooses a provider.
 
 Open the authenticated URL, click a workflow, and use a file from
-`examples/inputs/` (meeting notes, a sales CSV, a budget list, a sample image).
+`~/.deepclause/workspace/examples/inputs/` (meeting notes, a sales CSV, a budget
+list, a sample image). The workspace is `~/.deepclause/workspace` by default.
 
 ![The Work home with the bundled workflow catalog](docs/images/work-home.png)
 
-From the CLI or REPL (the SDK is local to the install):
+From the CLI or REPL (the SDK is local to the install, the harness runs in the
+same clean workspace):
 
 ```sh
-cd ~/.deepclause/harness
-./node_modules/.bin/deepclause run .pi/deepclause/harness.dml "Uppercase text" "hello"
-./node_modules/.bin/deepclause repl --mode work --harness .pi/deepclause/harness.dml
+~/.deepclause/harness/node_modules/.bin/deepclause repl --mode work \
+  --harness ~/.deepclause/workspace/.pi/deepclause/harness.dml
 ```
 
 ## Included workflows
@@ -147,7 +149,7 @@ you review the diff before publishing. Shared policy in
 
 ## Network and safety
 
-`npm start` enables AgentVM networking because two bundled workflows retrieve
+`deepclause-harness start` enables AgentVM networking because two bundled workflows retrieve
 public data. Network access is otherwise an explicit flag
 (`--sandbox --allow-network`).
 

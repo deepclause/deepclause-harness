@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 — 2026-12-02
+
+- **`deepclause-harness` command** (installed in `~/.local/bin`): `start` runs the
+  harness from a **clean workspace** (`~/.deepclause/workspace`) instead of the
+  source checkout, provisioning the managed `.pi/deepclause/` runtime tree,
+  saving/validating the model, and execing the SDK's `serve`. Also `doctor`,
+  `login`, `model show|set|adopt`, `workspace show|init|set`, `version`.
+- **`serve --harness-root`**: a clean workspace can be provisioned from an
+  external deployment directory; existing deployments and source serve state are
+  never overwritten.
+- Installer creates the workspace, saves the model (pi login when needed), and
+  installs the `deepclause-harness` shim; `npm start`/`start:local` were removed
+  in favour of the command.
+- README/docs: curl install at the top, clean-workspace start, model precedence,
+  Windows PowerShell equivalent.
+
 ## 0.2.0 — 2026-12-01
 
 - **ShowMedia / ShowHtml tools.** The Agent can present an image/video

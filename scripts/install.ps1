@@ -11,6 +11,7 @@ starts the server unless -Start is given.
 [CmdletBinding()]
 param(
   [string]$Dir = (Join-Path $HOME '.deepclause\harness'),
+  [string]$Workspace = (Join-Path $HOME '.deepclause\workspace'),
   [string]$Ref = '',
   [string]$SdkVersion = '^0.7.1',
   [string]$SdkPath = '',
@@ -58,6 +59,7 @@ if ($Help) {
 DeepClause Harness installer (Windows)
 
   -Dir <path>          Install directory (default: ~\.deepclause\harness)
+  -Workspace <path>    Agent workspace (default: ~\.deepclause\workspace)
   -Ref <git-ref>       Harness tag/branch (default: latest tag, fallback main)
   -SdkVersion <v>      Local SDK semver (default: ^0.7.1)
   -SdkPath <path>      Install the SDK from a local checkout
@@ -68,7 +70,7 @@ DeepClause Harness installer (Windows)
   -Verify              Also run `npm run check`
   -Upgrade             Update an existing clean installation
   -Force               Back up and replace a non-harness directory
-  -Start               Start `npm start` when done
+  -Start               Start `deepclause-harness start` when done
   -DryRun              Print actions without changes
   -Yes                 Non-interactive
   -Help                This help
@@ -170,21 +172,33 @@ if (-not $sdkOk) {
   }
 }
 
-# 5. model
+# 5. workspace
+Write-Step 'Preparing the clean workspace'
+$launcher = Join-Path $Dir 'bin\deepclause-harness.mjs'
+if (-not (Test-Path $launcher)) { Fail 'The harness has no bin/deepclause-harness.mjs (ref too old?)' }
+Invoke-Step { node $launcher workspace init $Workspace --harness-root (Join-Path $Dir '.pi\deepclause') } 'node bin/deepclause-harness.mjs workspace init'
+Write-Ok "workspace $Workspace"
+
+# 6. model
 Write-Step 'Checking model access'
 $auth = Join-Path $HOME '.pi\agent\auth.json'
-if ((Test-Path $auth) -and ((Get-Item $auth).Length -gt 0)) { Write-Ok 'pi credentials found' }
-elseif (-not $NoLogin -and -not $DryRun) {
-  Write-Host '  No pi credentials yet; starting deepclause login...'
-  Push-Location $Dir; try { & $cli login } catch { Write-Warn "Login did not complete: $_" } finally { Pop-Location }
+if ($Model) {
+  if ($Thinking) { Invoke-Step { node $launcher model set $Model --thinking $Thinking } "node bin/deepclause-harness.mjs model set $Model" }
+  else { Invoke-Step { node $launcher model set $Model } "node bin/deepclause-harness.mjs model set $Model" }
+  Write-Ok "model: $Model (saved)"
+} elseif ((Test-Path $auth) -and ((Get-Item $auth).Length -gt 0)) {
+  Invoke-Step { node $launcher model adopt } 'node bin/deepclause-harness.mjs model adopt'
+  Write-Ok "model: pi's default (saved for serve)"
+} elseif (-not $NoLogin -and -not $DryRun) {
+  Write-Host '  No pi credentials yet; starting the pi-backed login...'
+  node $launcher login
 } else {
-  Write-Warn "No pi credentials found; run 'deepclause login' or use --backend env with provider credentials"
+  Write-Warn "No pi credentials found; run 'deepclause-harness login' (or use --no-login and the env backend)"
 }
-if ($Model) { Write-Ok "model: $Model$(if ($Thinking) { " (thinking $Thinking)" })" }
-else { Write-Ok "model: pi's default (override with -Model provider/model)" }
 Write-Host '  Note: the Image understanding workflow needs a model that accepts images.'
 
-# 6. validate
+# 7. validate
+# 7. validate
 Write-Step 'Validating the harness (no model, no network)'
 Push-Location $Dir
 try {
@@ -194,23 +208,28 @@ try {
   if ($Verify) { Invoke-Step { npm run check } 'npm run check'; Write-Ok 'check suite passed' }
 } finally { Pop-Location }
 
-# 7. start
+# 8. start
 Write-Step 'Ready'
 $flags = @()
-if ($Model) { $flags += "--model $Model" }
-if ($Thinking) { $flags += "--thinking $Thinking" }
+$binDir = Join-Path $HOME '.deepclause\bin'
+$shim = Join-Path $binDir 'deepclause-harness.cmd'
+New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+if (-not $DryRun) {
+  "@echo off`r`nnode `"$launcher`" %*" | Set-Content -Path $shim -Encoding ASCII
+}
 Write-Host ''
 Write-Host '  Start the harness:' -ForegroundColor Green
-Write-Host "    cd `"$Dir`""
-Write-Host "    npm start $($flags -join ' ')         # sandboxed AgentVM + network"
-Write-Host "    npm run start:local $($flags -join ' ')  # same harness without network"
+Write-Host '    deepclause-harness start          # sandboxed AgentVM + network'
+Write-Host '    deepclause-harness start --local  # no sandbox or network'
 Write-Host ''
+Write-Host "  Workspace: $Workspace"
 Write-Host '  Open the authenticated URL the server prints (http://127.0.0.1:8080/#token=...).'
-Write-Host '  Examples live in examples\inputs\ (meeting notes, CSV, budget JSON, sample.png).'
-Write-Host '  Remote: npm start -- --host 0.0.0.0 --public-url https://... --token-env DC_SERVE_TOKEN'
+Write-Host "  Examples: $Workspace\examples\inputs\ (meeting notes, CSV, budget JSON, sample.png)."
+Write-Host '  Remote: deepclause-harness start -- --host 0.0.0.0 --public-url https://... --token-env DC_SERVE_TOKEN'
+Write-Host ''
+if (-not (($env:PATH -split ';') -contains $binDir)) { Write-Host "  Add $binDir to PATH to use the command from any shell." -ForegroundColor Yellow }
 Write-Host ''
 if ($DryRun) { Write-Host 'Dry run only: nothing was installed.' -ForegroundColor DarkGray }
 if ($Start -and -not $DryRun) {
-  Set-Location $Dir
-  & npm start @flags
+  & node $launcher start
 }
