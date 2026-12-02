@@ -7,14 +7,22 @@ server unless asked, and never overwrites an existing installation without
 `--force`.
 
 ```sh
-git clone git@github.com:deepclause/deepclause-harness.git
-cd deepclause-harness
-./scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/deepclause/deepclause-harness/main/scripts/install.sh | bash
 ```
 
-The repository is private, so cloning needs your SSH key or `gh auth login`.
-Once it is public, the same script can be fetched and piped, but a checkout is
-the supported path today.
+The repository is private today. Use the authenticated fetcher, or clone and run
+the script from a checkout (all three forms run the same installer):
+
+```sh
+gh api repos/deepclause/deepclause-harness/contents/scripts/install.sh \
+  -H 'Accept: application/vnd.github.raw' | bash
+
+git clone git@github.com:deepclause/deepclause-harness.git
+cd deepclause-harness && ./scripts/install.sh
+```
+
+A checkout needs your SSH key or `gh auth login`; the same applies to the
+clone the installer performs into `~/.deepclause/harness`.
 
 ## What it checks
 

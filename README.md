@@ -6,6 +6,36 @@ inspectable **DML** program: typed model calls, Prolog logic, Python and CLP
 constraints, executed by `deepclause serve` with forms, history, schedules,
 cancellation and an optional Agent inbox. No extra framework, queue or compiler.
 
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/deepclause/deepclause-harness/main/scripts/install.sh | bash
+```
+
+The repository is **private today**, so until it is public use the authenticated
+variant (or clone and run `./scripts/install.sh`):
+
+```sh
+gh api repos/deepclause/deepclause-harness/contents/scripts/install.sh \
+  -H 'Accept: application/vnd.github.raw' | bash
+```
+
+The installer puts the harness in **`~/.deepclause/harness`**, installs a local
+`deepclause-sdk` (`^0.7.1`), checks pi credentials, validates the assembly and
+prints the start commands. Then:
+
+```sh
+cd ~/.deepclause/harness
+npm start          # sandboxed AgentVM + network
+# npm run start:local   same harness without network
+# npm start -- --model provider/model --thinking high
+```
+
+Open the authenticated URL it prints (`http://127.0.0.1:8080/#token=…`). The
+sandbox, Python, WSL and Windows details are in
+[docs/INSTALL.md](docs/INSTALL.md). For local development against an
+unpublished SDK, add `--sdk-path ../deepclause-sdk`.
+
 ![A finished workflow run with typed outputs](docs/images/run-result.png)
 
 ## Why DML
@@ -38,36 +68,23 @@ wf_budget_portfolio_run(Items, Budget, Currency, Selection, TotalCost, TotalValu
     prompt(Prompt, string(Report)).
 ```
 
-## Quickstart
+## First run
 
-Requirements: Node.js 22+, Python 3.10+, and an installed
-`deepclause-sdk` **0.7.0 or newer** with model authentication already configured
-through pi. The harness never asks for keys or chooses a provider.
+Requirements: Node.js 22+, Python 3.10+ (workflow helpers), and model access
+through pi or `--backend env`. The installer handles the SDK and the harness;
+the harness never asks for keys or chooses a provider.
 
-```sh
-git clone git@github.com:deepclause/deepclause-harness.git
-cd deepclause-harness
-./scripts/install.sh          # installs to ~/.deepclause/harness (local SDK)
-cd ~/.deepclause/harness
-npm start                     # sandboxed AgentVM + network
-```
-
-`scripts/install.sh` checks Node/Python/git, installs a local
-`deepclause-sdk`, verifies pi credentials, validates the harness and prints the
-start commands (`npm start`, `npm run start:local`, remote flags). See
-[docs/INSTALL.md](docs/INSTALL.md) for flags, Windows and troubleshooting.
-
-Open the authenticated URL the server prints, click a workflow, and use a file
-from `examples/inputs/` (meeting notes, a sales CSV, a budget list, a sample
-image). `npm run start:local` serves the same harness without network access.
+Open the authenticated URL, click a workflow, and use a file from
+`examples/inputs/` (meeting notes, a sales CSV, a budget list, a sample image).
 
 ![The Work home with the bundled workflow catalog](docs/images/work-home.png)
 
-To use the harness from the CLI or REPL instead:
+From the CLI or REPL (the SDK is local to the install):
 
 ```sh
-deepclause run .pi/deepclause/harness.dml "Uppercase text" "hello"   # one workflow
-deepclause repl --mode work --harness .pi/deepclause/harness.dml     # Work shell
+cd ~/.deepclause/harness
+./node_modules/.bin/deepclause run .pi/deepclause/harness.dml "Uppercase text" "hello"
+./node_modules/.bin/deepclause repl --mode work --harness .pi/deepclause/harness.dml
 ```
 
 ## Included workflows
