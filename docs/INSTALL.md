@@ -69,6 +69,7 @@ deepclause-harness start -- --host 0.0.0.0 --public-url https://your-host --toke
 | Flag | Meaning |
 | --- | --- |
 | `--dir <path>` | install directory (default `~/.deepclause/harness`) |
+| `--workspace <path>` | Agent workspace (default `~/.deepclause/workspace`) |
 | `--ref <git-ref>` | harness tag/branch (default: latest tag) |
 | `--sdk-version <v>` | SDK semver (default `^0.7.1`) |
 | `--sdk-path <path>` | install the SDK from a local checkout (development) |

@@ -21,7 +21,7 @@ const DEPLOYMENT = path.join(REPO, '.pi', 'deepclause');
 const CONFIG_DIR = process.env.DEEPLCAUSE_CONFIG_DIR || path.join(os.homedir(), '.deepclause');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 const DEFAULT_WORKSPACE = path.join(CONFIG_DIR, 'workspace');
-const SKIP = new Set(['serve', 'repl', 'artifacts', 'uploads', 'tests', '__pycache__', '.git', 'node_modules', '.deepclause']);
+const SKIP = new Set(['serve', 'repl', 'artifacts', 'uploads', 'tests', '__pycache__', '.git', 'node_modules', '.deepclause', 'agent.dml']);
 const VERSION = JSON.parse(await fs.readFile(path.join(REPO, 'package.json'), 'utf8')).version;
 
 const green = s => process.stdout.isTTY && !process.env.NO_COLOR ? `\u001b[38;5;35m${s}\u001b[0m` : s;
