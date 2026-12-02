@@ -20,5 +20,8 @@
     "start:local": "deepclause serve .pi/deepclause/harness.dml",
     "smoke:net": "python3 .pi/deepclause/scripts/net.py feed https://hnrss.org/frontpage --max-items 3 && python3 .pi/deepclause/scripts/net.py fetch https://example.com",
     "screenshots": "node scripts/screenshots.mjs"
+  },
+  "devDependencies": {
+    "deepclause-sdk": "^0.7.1"
   }
 }

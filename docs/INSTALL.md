@@ -1,0 +1,109 @@
+# Installing the harness
+
+The installer checks the machine, puts the harness in **`~/.deepclause/harness`**,
+installs a **local** DeepClause SDK into it, verifies what it can without a
+model, and prints how to start the server. It never uses `sudo`, never starts a
+server unless asked, and never overwrites an existing installation without
+`--force`.
+
+```sh
+git clone git@github.com:deepclause/deepclause-harness.git
+cd deepclause-harness
+./scripts/install.sh
+```
+
+The repository is private, so cloning needs your SSH key or `gh auth login`.
+Once it is public, the same script can be fetched and piped, but a checkout is
+the supported path today.
+
+## What it checks
+
+| Step | Behaviour |
+| --- | --- |
+| Platform | Linux, macOS, WSL; prints OS/arch |
+| git | required (clone + the git workflows); prints install hints |
+| Node.js | 22+ (`.nvmrc`); with `--yes` it can install via nvm/fnm if present, otherwise prints exact commands |
+| Python | 3.10+ for workflow helpers; warns and continues (use `--skip-python` to silence) |
+| Harness | clones the requested tag (default: latest tag) into `--dir`; `--upgrade` updates a clean tree |
+| SDK | installs `deepclause-sdk@^0.7.1` **locally** (`node_modules/.bin/deepclause`), never globally |
+| Model | checks pi credentials (`~/.pi/agent/auth.json`); offers `deepclause login`, or prints instructions with `--no-login` |
+| Validation | `assemble.py --check`, `validate.mjs`; `--verify` also runs `npm run check` |
+| Start | prints `npm start` / `npm run start:local`, the URL and remote flags |
+
+## Start it
+
+```sh
+cd ~/.deepclause/harness
+npm start                 # sandboxed AgentVM + network (retrieval workflows)
+# open the authenticated URL the server prints
+npm run start:local       # same harness without network
+```
+
+Add a model override only if you do not want pi's default:
+
+```sh
+npm start -- --model deepseek/deepseek-flash --thinking high
+```
+
+Remote hosting:
+
+```sh
+npm start -- --host 0.0.0.0 --public-url https://your-host --token-env DC_SERVE_TOKEN
+```
+
+## Options
+
+| Flag | Meaning |
+| --- | --- |
+| `--dir <path>` | install directory (default `~/.deepclause/harness`) |
+| `--ref <git-ref>` | harness tag/branch (default: latest tag) |
+| `--sdk-version <v>` | SDK semver (default `^0.7.1`) |
+| `--sdk-path <path>` | install the SDK from a local checkout (development) |
+| `--model`, `--thinking` | shown in the printed start command; not persisted |
+| `--no-login` | do not run `deepclause login` |
+| `--skip-python` | only warn about Python |
+| `--verify` | also run the full `npm run check` |
+| `--upgrade` | update an existing installation (clean tree required) |
+| `--force` | back up and replace a non-harness directory |
+| `--start` | run `npm start` in the foreground when done |
+| `--dry-run` | print every action, change nothing |
+| `-y`, `--yes` | non-interactive |
+| `--no-animation`, `--quiet`, `--verbose` | output control |
+
+## Windows
+
+```powershell
+git clone git@github.com:deepclause/deepclause-harness.git
+cd deepclause-harness
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+```
+
+The PowerShell installer mirrors the checks and uses
+`node_modules\.bin\deepclause.cmd`. Git Bash can run the POSIX script, but
+AgentVM sandboxing, app previews and WSL networking depend on the host setup;
+`npm run start:local` is the simplest fallback when `--sandbox` is unavailable.
+
+## Updates and removal
+
+```sh
+cd ~/.deepclause/harness
+./scripts/install.sh --upgrade        # clean tree required
+rm -rf ~/.deepclause/harness          # remove the harness
+```
+
+The SDK is local to that directory; removing the directory removes it. Your
+serve state (`~/.deepclause/harness/.pi/deepclause/serve/`) lives inside it —
+back it up first if you keep Agents and runs.
+
+## Troubleshooting
+
+- **`deepclause-sdk@^0.7.1` not found** — until 0.7.1 is published, install from
+  a checkout: `./scripts/install.sh --sdk-path ../deepclause-sdk`.
+- **Clone denied** — the repository is private: set up an SSH key or
+  `gh auth login`, or set `DEEPLCAUSE_REPO` to a reachable URL.
+- **Node too old** — `nvm install 22 && nvm use 22`, or `brew install node@22`.
+- **Python missing** — Python-backed workflows fail; install 3.10+ and re-run.
+- **Port 8080 busy** — pass `--port 8081` after `npm start --`.
+- **No model** — `deepclause login` (pi credentials), or use `--backend env` with
+  provider credentials in the environment. The installer never asks for keys.
+- **Image workflow fails** — the active model must accept images.

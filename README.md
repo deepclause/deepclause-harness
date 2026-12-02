@@ -47,12 +47,19 @@ through pi. The harness never asks for keys or chooses a provider.
 ```sh
 git clone git@github.com:deepclause/deepclause-harness.git
 cd deepclause-harness
-npm start          # serve with AgentVM sandbox + outbound network
+./scripts/install.sh          # installs to ~/.deepclause/harness (local SDK)
+cd ~/.deepclause/harness
+npm start                     # sandboxed AgentVM + network
 ```
 
-Open the authenticated URL it prints, click a workflow, and use a file from
-`examples/inputs/` (meeting notes, a sales CSV, a budget list). `npm run
-start:local` serves the same harness without network access.
+`scripts/install.sh` checks Node/Python/git, installs a local
+`deepclause-sdk`, verifies pi credentials, validates the harness and prints the
+start commands (`npm start`, `npm run start:local`, remote flags). See
+[docs/INSTALL.md](docs/INSTALL.md) for flags, Windows and troubleshooting.
+
+Open the authenticated URL the server prints, click a workflow, and use a file
+from `examples/inputs/` (meeting notes, a sales CSV, a budget list, a sample
+image). `npm run start:local` serves the same harness without network access.
 
 ![The Work home with the bundled workflow catalog](docs/images/work-home.png)
 

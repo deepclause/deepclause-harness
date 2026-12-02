@@ -17,5 +17,11 @@ jobs:
           python-version: '3.12'
       - name: Install DeepClause SDK
         run: npm install --global deepclause-sdk@0.7.0
+      - name: Check the installer (syntax + dry run)
+        run: |
+          bash -n scripts/install.sh
+          if command -v shellcheck >/dev/null; then shellcheck -S warning scripts/install.sh; fi
+          ./scripts/install.sh --help >/dev/null
+          ./scripts/install.sh --dry-run --no-animation --ref main --dir "$RUNNER_TEMP/harness-install"
       - name: Assemble, validate and test (no model, no network)
         run: npm run check
