@@ -1,7 +1,7 @@
 // Locate the installed SDK for validation/tests only. Production is deepclause serve.
 import { access, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export async function sdkEntry() {
   if (process.env.DEEPCLAUSE_SDK) {
