@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-01
 
 - **ShowMedia / ShowHtml tools.** The Agent can present an image/video
   (`display_media/2`) or a sandboxed workspace HTML miniapp
