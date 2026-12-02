@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 — 2026-12-02
+
+- The repository is public: `curl | bash` is the primary install, clone uses
+  HTTPS (SSH via `DEEPLCAUSE_REPO`), and the private-repository instructions are
+  gone.
+
 ## 0.3.1 — 2026-12-02
 
 - The launcher works with the published SDK 0.7.1: when `--harness-root` is not

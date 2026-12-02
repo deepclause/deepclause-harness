@@ -17,7 +17,7 @@ DEFAULT_SDK="^0.7.1"
 MIN_SDK="0.7.1"
 NODE_MIN=22
 PYTHON_MIN="3.10"
-REPO_DEFAULT="git@github.com:deepclause/deepclause-harness.git"
+REPO_DEFAULT="https://github.com/deepclause/deepclause-harness.git"
 
 DIR="$DEFAULT_DIR"
 WORKSPACE="$DEFAULT_WORKSPACE"
@@ -239,7 +239,7 @@ else
   say "  Cloning $REPO ($REF) → $DIR"
   run git clone --depth 1 --branch "$REF" "$REPO" "$DIR"
 fi
-[ "$DRY" -eq 1 ] || [ -f "$DIR/package.json" ] || die "Clone failed; check repository access (SSH key or gh auth login)."
+[ "$DRY" -eq 1 ] || [ -f "$DIR/package.json" ] || die "Clone failed; check network/proxy access or set DEEPLCAUSE_REPO to a reachable URL."
 ok "harness ready"
 
 # 5 ─ local SDK --------------------------------------------------------------

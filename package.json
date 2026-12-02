@@ -1,6 +1,6 @@
 {
   "name": "deepclause-harness",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "A reusable DeepClause Work agent harness: workflows, skills and a guarded runtime policy, authored in DML.",
   "license": "MIT",

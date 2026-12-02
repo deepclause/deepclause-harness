@@ -12,12 +12,11 @@ cancellation and an optional Agent inbox. No extra framework, queue or compiler.
 curl -fsSL https://raw.githubusercontent.com/deepclause/deepclause-harness/main/scripts/install.sh | bash
 ```
 
-The repository is **private today**, so until it is public use the authenticated
-variant (or clone and run `./scripts/install.sh`):
+Or clone the repository and run the same installer:
 
 ```sh
-gh api repos/deepclause/deepclause-harness/contents/scripts/install.sh \
-  -H 'Accept: application/vnd.github.raw' | bash
+git clone https://github.com/deepclause/deepclause-harness.git
+cd deepclause-harness && ./scripts/install.sh
 ```
 
 The installer puts the harness source in **`~/.deepclause/harness`**, installs a

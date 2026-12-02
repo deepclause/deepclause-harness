@@ -10,19 +10,15 @@ server unless asked, and never overwrites an existing installation without
 curl -fsSL https://raw.githubusercontent.com/deepclause/deepclause-harness/main/scripts/install.sh | bash
 ```
 
-The repository is private today. Use the authenticated fetcher, or clone and run
-the script from a checkout (all three forms run the same installer):
+Or clone the repository and run the same installer:
 
 ```sh
-gh api repos/deepclause/deepclause-harness/contents/scripts/install.sh \
-  -H 'Accept: application/vnd.github.raw' | bash
-
-git clone git@github.com:deepclause/deepclause-harness.git
+git clone https://github.com/deepclause/deepclause-harness.git
 cd deepclause-harness && ./scripts/install.sh
 ```
 
-A checkout needs your SSH key or `gh auth login`; the same applies to the
-clone the installer performs into `~/.deepclause/harness`.
+The installer clones the latest tag into `~/.deepclause/harness` over HTTPS (set
+`DEEPLCAUSE_REPO=git@github.com:deepclause/deepclause-harness.git` to use SSH).
 
 ## What it checks
 
@@ -115,8 +111,8 @@ back it up first if you keep Agents and runs.
 - **Using an unreleased SDK** — install from a checkout:
   `./scripts/install.sh --sdk-path ../deepclause-sdk`. SDK 0.7.2+ adds
   `serve --harness-root`; on 0.7.1 the launcher provisions the workspace itself.
-- **Clone denied** — the repository is private: set up an SSH key or
-  `gh auth login`, or set `DEEPLCAUSE_REPO` to a reachable URL.
+- **Clone denied** — check network/proxy access, or set `DEEPLCAUSE_REPO` to a
+  reachable clone URL (SSH or a mirror).
 - **Node too old** — `nvm install 22 && nvm use 22`, or `brew install node@22`.
 - **Python missing** — Python-backed workflows fail; install 3.10+ and re-run.
 - **Port 8080 busy** — `deepclause-harness start -- --port 8081`.
